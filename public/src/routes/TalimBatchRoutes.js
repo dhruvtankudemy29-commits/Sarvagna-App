@@ -1,15 +1,12 @@
-const express = require("express");
+const express = require('express');
 const router = express.Router();
-const talimBatchController = require("../controller/TalimBatchController");
+const controller = require('../controller/TalimBatchController');
 
-// List page
-router.get("/", talimBatchController.getTalimBatchIndex);
-
-// API endpoints
-router.get("/list", talimBatchController.getTalimBatchesData);
-router.get("/:id", talimBatchController.getTalimBatchById);
-router.post("/addTalim", talimBatchController.postTalimBatch);
-router.post("/update/:id", talimBatchController.updateTalimBatch);
-router.delete("/delete/:id", talimBatchController.deleteTalimBatch);
+// API Routes
+router.get('/list', controller.getTalimBatchesData);
+router.get('/:id', controller.getTalimBatchById);
+router.post('/addTalim', controller.postTalimBatch);
+router.put('/update/:id', controller.updateTalimBatch);
+router.delete('/delete/:id', controller.deleteTalimBatch);
 
 module.exports = router;

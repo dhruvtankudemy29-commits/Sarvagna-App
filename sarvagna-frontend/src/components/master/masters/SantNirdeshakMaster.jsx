@@ -1,0 +1,355 @@
+import React, { useState } from 'react';
+import {
+    Box,
+    Typography,
+    Button,
+    Card,
+    CardContent,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow,
+    IconButton,
+    TextField,
+    Select,
+    MenuItem,
+    Grid,
+    Breadcrumbs,
+    Link,
+    Paper, // Added for table container styling
+    // Pagination,
+} from '@mui/material';
+import {
+    Edit,
+    Delete,
+    Save,
+    Cancel,
+    NavigateNext,
+} from '@mui/icons-material';
+
+// --- Placeholder Data ---
+const initialRows = [{
+    id: 1,
+    santNirdeshakName: 'Aatmochintan Swami',
+    mobileNo: '8125789737',
+    whatsappNo: '',
+    emailId: 'baps.secunderabad@gmail.com'
+}, {
+    id: 2,
+    santNirdeshakName: 'Example Swami',
+    mobileNo: '9876543210',
+    whatsappNo: '9876543210',
+    emailId: 'example@example.com'
+}, ];
+// --- End Placeholder Data ---
+
+export default function SantNirdeshakMaster({ onBack }) {
+    const [searchQuery, setSearchQuery] = useState('');
+    const [entriesPerPage, setEntriesPerPage] = useState(10);
+    const [formData, setFormData] = useState({
+        santNirdeshakName: '',
+        mobileNo: '',
+        whatsappNo: '',
+        emailId: '',
+        id: null // To track if editing
+    });
+    const [santNirdeshaks, setSantNirdeshaks] = useState(initialRows); // Data for the table
+    const [page, setPage] = useState(1);
+
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({
+            ...prev,
+            [name]: value,
+        }));
+    };
+
+    const handleSave = () => {
+        // --- Placeholder Save Logic ---
+        if (!formData.santNirdeshakName) {
+            alert('Please fill Sant Nirdeshak Name');
+            return;
+        }
+        console.log('Simulating Save:', formData);
+
+        if (formData.id) { // Simulate Update
+            setSantNirdeshaks(santNirdeshaks.map(s => s.id === formData.id ? { ...formData } : s));
+        } else { // Simulate Add
+            const newSantNirdeshak = {
+                id: santNirdeshaks.length > 0 ? Math.max(...santNirdeshaks.map(s => s.id)) + 1 : 1,
+                ...formData
+            };
+            setSantNirdeshaks([newSantNirdeshak, ...santNirdeshaks]);
+        }
+        handleCancel(); // Clear form
+        // --- End Placeholder ---
+    };
+
+    const handleCancel = () => {
+        setFormData({
+            santNirdeshakName: '',
+            mobileNo: '',
+            whatsappNo: '',
+            emailId: '',
+            id: null
+        });
+    };
+
+    const handleEdit = (santNirdeshak) => {
+        // --- Placeholder Edit Logic ---
+        console.log('Simulating Edit - Loading data into form:', santNirdeshak);
+        setFormData({
+            santNirdeshakName: santNirdeshak.santNirdeshakName,
+            mobileNo: santNirdeshak.mobileNo,
+            whatsappNo: santNirdeshak.whatsappNo,
+            emailId: santNirdeshak.emailId,
+            id: santNirdeshak.id
+        });
+        // --- End Placeholder ---
+    };
+
+    const handleDelete = (id) => {
+        // --- Placeholder Delete Logic ---
+        if (window.confirm('Are you sure you want to delete this sant nirdeshak?')) {
+            console.log('Simulating Delete:', id);
+            setSantNirdeshaks(santNirdeshaks.filter((s) => s.id !== id));
+        }
+        // --- End Placeholder ---
+    };
+
+    // const handlePageChange = (event, newPage) => {
+    //     setPage(newPage);
+    // };
+
+    // Filter data for the table based on search query
+    const filteredSantNirdeshaks = santNirdeshaks.filter((s) =>
+        s.santNirdeshakName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.mobileNo.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.emailId.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    // Paginate data
+    const paginatedSantNirdeshaks = filteredSantNirdeshaks.slice(
+        (page - 1) * entriesPerPage,
+        page * entriesPerPage
+    );
+
+    // Reusable Form Row Component
+    const FormRow = ({ label, children }) => (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' }, mb: 2 }}>
+            <Typography sx={{ minWidth: { xs: '100%', sm: 150 }, fontWeight: 500 }}>
+                {label}
+            </Typography>
+            {children}
+        </Box>
+    );
+
+    return (
+        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+            {/* Breadcrumbs */}
+            <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
+                <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
+                    Home
+                </Link>
+                <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
+                    Master
+                </Link>
+                <Typography color="text.primary">Sant Nirdeshak</Typography>
+            </Breadcrumbs>
+
+            {/* Page Title */}
+            <Typography variant="h5" fontWeight={600} sx={{ mb: 3 }}>
+                Sant Nirdeshak
+            </Typography>
+
+            {/* Form Card */}
+            <Card sx={{ mb: 3, boxShadow: 1, overflow: 'visible' }}>
+                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
+                    <Grid container spacing={4}>
+                        {/* Left Column */}
+                        <Grid item xs={12} md={6}>
+                            <FormRow label="Sant Nirdeshak Name">
+                                <TextField
+                                    fullWidth
+                                    name="santNirdeshakName"
+                                    placeholder="Sant nirdeshak name"
+                                    value={formData.santNirdeshakName}
+                                    onChange={handleChange}
+                                    size="small"
+                                    sx={{ bgcolor: 'white' }}
+                                />
+                            </FormRow>
+                            <FormRow label="Whatsapp No">
+                                <TextField
+                                    fullWidth
+                                    name="whatsappNo"
+                                    placeholder="Whatsapp no"
+                                    value={formData.whatsappNo}
+                                    onChange={handleChange}
+                                    size="small"
+                                    sx={{ bgcolor: 'white' }}
+                                />
+                            </FormRow>
+                        </Grid>
+
+                        {/* Right Column */}
+                        <Grid item xs={12} md={6}>
+                            <FormRow label="Mobile No">
+                                <TextField
+                                    fullWidth
+                                    name="mobileNo"
+                                    placeholder="Mobile no"
+                                    value={formData.mobileNo}
+                                    onChange={handleChange}
+                                    size="small"
+                                    sx={{ bgcolor: 'white' }}
+                                />
+                            </FormRow>
+                            <FormRow label="Email Id">
+                                <TextField
+                                    fullWidth
+                                    name="emailId"
+                                    placeholder="Email"
+                                    value={formData.emailId}
+                                    onChange={handleChange}
+                                    size="small"
+                                    type="email"
+                                    sx={{ bgcolor: 'white' }}
+                                />
+                            </FormRow>
+                        </Grid>
+
+                        {/* Action Buttons */}
+                        <Grid item xs={12}>
+                            <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
+                                <Button
+                                    variant="contained"
+                                    startIcon={<Save />}
+                                    onClick={handleSave}
+                                    sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
+                                >
+                                    {formData.id ? 'Update' : 'Save'}
+                                </Button>
+                                <Button
+                                    variant="contained"
+                                    startIcon={<Cancel />}
+                                    onClick={handleCancel}
+                                    sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
+                                >
+                                    Cancel
+                                </Button>
+                            </Box>
+                        </Grid>
+                    </Grid>
+                </CardContent>
+            </Card>
+
+            {/* Table Card */}
+            <Card sx={{ boxShadow: 1 }}>
+                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
+                    {/* Table Controls */}
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="body2">Show</Typography>
+                            <Select
+                                size="small"
+                                value={entriesPerPage}
+                                onChange={(e) => {
+                                    setEntriesPerPage(Number(e.target.value));
+                                    setPage(1); // Reset to first page
+                                }}
+                                sx={{ minWidth: 70 }}
+                                MenuProps={{ disableScrollLock: true }}
+                            >
+                                <MenuItem value={10}>10</MenuItem>
+                                <MenuItem value={25}>25</MenuItem>
+                                <MenuItem value={50}>50</MenuItem>
+                                <MenuItem value={100}>100</MenuItem>
+                            </Select>
+                            <Typography variant="body2">entries</Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Typography variant="body2">Search:</Typography>
+                            <TextField
+                                size="small"
+                                variant="outlined"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                sx={{ minWidth: 200 }}
+                            />
+                        </Box>
+                    </Box>
+
+                    {/* Data Table */}
+                    <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
+                        <Table sx={{ minWidth: 650 }} aria-label="sant nirdeshak table">
+                            <TableHead>
+                                <TableRow sx={{ '& th': { fontWeight: 600, bgcolor: '#f5f5ff', borderBottom: '2px solid #e0e0e0', whiteSpace: 'nowrap' } }}>
+                                    <TableCell>Sant Nirdeshak Name</TableCell>
+                                    <TableCell>Mobile No</TableCell>
+                                    <TableCell>Whatsapp No</TableCell>
+                                    <TableCell>Email Id</TableCell>
+                                    <TableCell align="center">Edit</TableCell>
+                                    <TableCell align="center">Delete</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {paginatedSantNirdeshaks
+                                    .map((nirdeshak) => (
+                                        <TableRow key={nirdeshak.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{nirdeshak.santNirdeshakName}</TableCell>
+                                            <TableCell>{nirdeshak.mobileNo}</TableCell>
+                                            <TableCell>{nirdeshak.whatsappNo}</TableCell>
+                                            <TableCell>{nirdeshak.emailId}</TableCell>
+                                            <TableCell align="center">
+                                                <IconButton
+                                                    size="small"
+                                                    onClick={() => handleEdit(nirdeshak)}
+                                                    sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
+                                                    aria-label={`Edit ${nirdeshak.santNirdeshakName}`}
+                                                >
+                                                    <Edit fontSize="inherit" />
+                                                </IconButton>
+                                            </TableCell>
+                                            <TableCell align="center">
+                                                <IconButton
+                                                    size="small"
+                                                    onClick={() => handleDelete(nirdeshak.id)}
+                                                    sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
+                                                    aria-label={`Delete ${nirdeshak.santNirdeshakName}`}
+                                                >
+                                                    <Delete fontSize="inherit" />
+                                                </IconButton>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                {filteredSantNirdeshaks.length === 0 && (
+                                    <TableRow>
+                                        <TableCell colSpan={6} align="center">No sant nirdeshaks found.</TableCell>
+                                    </TableRow>
+                                )}
+                            </TableBody>
+                        </Table>
+                    </TableContainer>
+
+                    {/* Table Footer Info & Pagination */}
+                    <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+                        <Typography variant="body2" color="text.secondary">
+                            Showing {filteredSantNirdeshaks.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredSantNirdeshaks.length)} of {filteredSantNirdeshaks.length} entries
+                        </Typography>
+                         {/* Pagination component is not in the screenshot, but added for consistency */}
+                         {/* <Pagination
+                            count={Math.ceil(filteredSantNirdeshaks.length / entriesPerPage)}
+                            page={page}
+                            onChange={handlePageChange}
+                            color="primary"
+                            size="small"
+                        /> */}
+                    </Box>
+                </CardContent>
+            </Card>
+        </Box>
+    );
+}

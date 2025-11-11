@@ -1,4 +1,4 @@
-// controller/countryController.js
+
 const path = require("path");
 const Country = require("../model/countryModel");
 const viewsPath = path.join(__dirname, "..", "view");
@@ -15,15 +15,27 @@ exports.getCountriesData = async (req, res) => {
     res.json(rows);
   } catch (err) {
     console.error("Error fetching country list:", err);
-    res.status(500).json({ message: "Error fetching Country list" });
+    res.status(500).json({ message: "Error fetching country list" });
   }
 };
 
-// Add country (modal submit)
+// Add country
 exports.postCountry = async (req, res) => {
   try {
-    const { country_name, dialing_code, created_id } = req.body;
-    const id = await Country.add(country_name, dialing_code, created_id || 1); // default to 1 if missing
+    const { country_name, country_code, currency_code, dialing_code, created_id } = req.body;
+    
+    if (!country_name) {
+      return res.status(400).json({ success: false, message: "Country name is required" });
+    }
+    
+    const id = await Country.add(
+      country_name, 
+      country_code || '', 
+      currency_code || '', 
+      dialing_code || '', 
+      created_id || 1
+    );
+    
     res.json({ success: true, message: "Country added successfully", id });
   } catch (err) {
     console.error("Error adding country:", err);
@@ -31,12 +43,16 @@ exports.postCountry = async (req, res) => {
   }
 };
 
-// Get country by ID (for update modal)
+// Get country by ID
 exports.getCountryById = async (req, res) => {
   try {
     const { id } = req.params;
     const country = await Country.getById(id);
-    if (!country) return res.status(404).json({ message: "Country not found" });
+    
+    if (!country) {
+      return res.status(404).json({ message: "Country not found" });
+    }
+    
     res.json(country);
   } catch (err) {
     console.error("Error fetching country:", err);
@@ -48,9 +64,22 @@ exports.getCountryById = async (req, res) => {
 exports.updateCountry = async (req, res) => {
   try {
     const { id } = req.params;
-    const updated_id = 1; 
-    const { country_name, dialing_code } = req.body;
-    await Country.updateCountry(id, country_name, dialing_code, updated_id);
+    const { country_name, country_code, currency_code, dialing_code } = req.body;
+    const updated_id = 1; // Should be from req.user.id in production
+    
+    if (!country_name) {
+      return res.status(400).json({ success: false, message: "Country name is required" });
+    }
+    
+    await Country.updateCountry(
+      id, 
+      country_name, 
+      country_code || '', 
+      currency_code || '', 
+      dialing_code || '', 
+      updated_id
+    );
+    
     res.json({ success: true, message: "Country updated successfully" });
   } catch (err) {
     console.error("Error updating country:", err);
@@ -62,8 +91,14 @@ exports.updateCountry = async (req, res) => {
 exports.deleteCountry = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted_id = 1; 
-    await Country.deleteCountry(id, deleted_id);
+    const deleted_id = 1; // Should be from req.user.id in production
+    
+    const result = await Country.deleteCountry(id, deleted_id);
+    
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ success: false, message: "Country not found" });
+    }
+    
     res.json({ success: true, message: "Country deleted successfully" });
   } catch (err) {
     console.error("Error deleting country:", err);
