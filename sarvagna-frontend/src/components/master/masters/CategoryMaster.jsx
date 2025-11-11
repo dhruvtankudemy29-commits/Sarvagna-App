@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,8 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,85 +28,123 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
-// --- Placeholder Data ---
-const initialRows = [
-    { id: 1, categoryName: 'OPEN' },
-    { id: 2, categoryName: 'SC' },
-    { id: 3, categoryName: 'ST' },
-];
-// --- End Placeholder Data ---
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 export default function CategoryMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
-    const [formData, setFormData] = useState({
-        categoryName: '',
-        id: null // To track if editing
-    });
-    const [categories, setCategories] = useState(initialRows); // Data for the table
+    const [page, setPage] = useState(1);
+    const [formData, setFormData] = useState({ category_id: null, category_name: '' });
+    const [categories, setCategories] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
-        setFormData(prev => ({
-            ...prev,
-            [e.target.name]: e.target.value,
-        }));
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchCategories();
+    }, []);
+
+    const fetchCategories = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/category/list`);
+            setCategories(res.data || []);
+        } catch (err) {
+            console.error('Error fetching categories:', err);
+            toast.error('Failed to load categories');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.categoryName) {
-            alert('Please enter Category Name');
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSave = async () => {
+        if (!formData.category_name.trim()) {
+            toast.warning('Please enter category name');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        if (formData.id) { // Simulate Update
-            setCategories(categories.map(c => c.id === formData.id ? { ...formData } : c));
-        } else { // Simulate Add
-            const newCategory = {
-                id: categories.length > 0 ? Math.max(...categories.map(c => c.id)) + 1 : 1,
-                categoryName: formData.categoryName,
-            };
-            setCategories([...categories, newCategory]);
+        setLoading(true);
+        try {
+            if (formData.category_id) {
+                await axios.post(`${API_BASE_URL}/category/update/${formData.category_id}`, {
+                    category_name: formData.category_name,
+                    updated_id: userId,
+                });
+                toast.success('Category updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/category/addCategory`, {
+                    category_name: formData.category_name,
+                    created_id: userId,
+                });
+                toast.success('Category added successfully');
+            }
+            handleCancel();
+            fetchCategories();
+        } catch (err) {
+            console.error('Error saving category:', err);
+            toast.error(err.response?.data?.message || 'Failed to save category');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
-        setFormData({
-            categoryName: '',
-            id: null
-        });
+        setFormData({ category_id: null, category_name: '' });
     };
 
-    const handleEdit = (category) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', category);
-        setFormData({
-            categoryName: category.categoryName,
-            id: category.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this category?')) {
-            console.log('Simulating Delete:', id);
-            setCategories(categories.filter((c) => c.id !== id));
+    const handleEdit = async (category) => {
+        try {
+            const id = category.category_id || category.id;
+            const res = await axios.get(`${API_BASE_URL}/category/${id}`);
+            const data = res.data;
+            setFormData({
+                category_id: data.category_id || data.id,
+                category_name: data.category_name || data.categoryName || '',
+            });
+        } catch (err) {
+            console.error('Error loading category details:', err);
+            toast.error('Failed to load category details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this category?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/category/delete/${id}`);
+            toast.success('Category deleted successfully');
+            fetchCategories();
+        } catch (err) {
+            console.error('Error deleting category:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete category');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Filter data for the table based on search query
-    const filteredCategories = categories.filter((category) =>
-        category.categoryName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredCategories = categories.filter((category) => {
+        const catName = (category.category_name || category.categoryName || '').toString().toLowerCase();
+        return catName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedCategories = filteredCategories.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     return (
-        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+            {/* Toast container for react-toastify notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
+
             {/* Breadcrumbs */}
             <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
                 <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
@@ -124,7 +163,7 @@ export default function CategoryMaster({ onBack }) {
 
             {/* Form Card */}
             <Card sx={{ mb: 3, boxShadow: 1 }}>
-                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
                     <Grid container spacing={3} alignItems="center">
                         {/* Category Name */}
                         <Grid item xs={12} md={6}>
@@ -134,9 +173,9 @@ export default function CategoryMaster({ onBack }) {
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="categoryName"
+                                    name="category_name"
                                     placeholder="Category name"
-                                    value={formData.categoryName}
+                                    value={formData.category_name}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
@@ -145,20 +184,22 @@ export default function CategoryMaster({ onBack }) {
                         </Grid>
 
                         {/* Action Buttons */}
-                         <Grid item xs={12} md={6}> {/* Align buttons next to the input on medium+ screens */}
-                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}> {/* Align left, add margin top on small screens */}
+                         <Grid item xs={12} md={6}>
+                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}>
                                 <Button
                                     variant="contained"
-                                    startIcon={<Save />}
+                                    startIcon={loading ? <CircularProgress size={20} /> : <Save />}
                                     onClick={handleSave}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.category_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
                                 >
                                     Cancel
@@ -171,7 +212,7 @@ export default function CategoryMaster({ onBack }) {
 
             {/* Table Card */}
             <Card sx={{ boxShadow: 1 }}>
-                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
                     {/* Table Controls */}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -179,7 +220,7 @@ export default function CategoryMaster({ onBack }) {
                             <Select
                                 size="small"
                                 value={entriesPerPage}
-                                onChange={(e) => setEntriesPerPage(Number(e.target.value))}
+                                onChange={(e) => { setEntriesPerPage(Number(e.target.value)); setPage(1); }}
                                 sx={{ minWidth: 70 }}
                                 MenuProps={{ disableScrollLock: true }}
                             >
@@ -203,6 +244,9 @@ export default function CategoryMaster({ onBack }) {
                     </Box>
 
                     {/* Data Table */}
+                    {loading ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
+                    ) : (
                     <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
                         <Table sx={{ minWidth: 650 }} aria-label="category table">
                             <TableHead>
@@ -213,17 +257,17 @@ export default function CategoryMaster({ onBack }) {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {filteredCategories
-                                    .slice(0, entriesPerPage) // Basic client-side pagination
+                                {paginatedCategories
                                     .map((category) => (
-                                        <TableRow key={category.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{category.categoryName}</TableCell>
+                                        <TableRow key={category.category_id || category.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{category.category_name || category.categoryName}</TableCell>
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
                                                     onClick={() => handleEdit(category)}
+                                                    disabled={loading}
                                                     sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${category.categoryName}`}
+                                                    aria-label={`Edit ${category.category_name || category.categoryName}`}
                                                 >
                                                     <Edit fontSize="inherit" />
                                                 </IconButton>
@@ -231,9 +275,10 @@ export default function CategoryMaster({ onBack }) {
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleDelete(category.id)}
+                                                    onClick={() => handleDelete(category.category_id || category.id)}
+                                                    disabled={loading}
                                                     sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                     aria-label={`Delete ${category.categoryName}`}
+                                                     aria-label={`Delete ${category.category_name || category.categoryName}`}
                                                 >
                                                     <Delete fontSize="inherit" />
                                                 </IconButton>
@@ -248,13 +293,13 @@ export default function CategoryMaster({ onBack }) {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    )}
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                          <Typography variant="body2" color="text.secondary">
-                             Showing 1 to {Math.min(entriesPerPage, filteredCategories.length)} of {filteredCategories.length} entries
+                             Showing {(page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredCategories.length)} of {filteredCategories.length} entries
                          </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
                     </Box>
                 </CardContent>
             </Card>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Box,
     Typography,
@@ -18,8 +18,10 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
     FormControl,
+    Alert,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -28,218 +30,352 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
 
-// --- Placeholder Data ---
-const countries = [
-    { id: 1, name: 'India' },
-    { id: 2, name: 'USA' },
-];
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
-const states = {
-    1: [{ id: 10, name: 'Gujarat' }, { id: 11, name: 'Maharashtra' }],
-    2: [{ id: 20, name: 'California' }, { id: 21, name: 'New York' }],
-};
-
-const districts = {
-    10: [{ id: 100, name: 'Navsari' }, { id: 101, name: 'Surat' }],
-    11: [{ id: 110, name: 'Mumbai' }, { id: 111, name: 'Pune' }],
-    20: [{ id: 200, name: 'Los Angeles' }, { id: 201, name: 'San Francisco' }],
-    21: [{ id: 210, name: 'New York City' }, { id: 211, name: 'Buffalo' }],
-};
-
-const talukas = {
-    100: [{ id: 1000, name: 'Jalalpore' }, { id: 1001, name: 'Navsari City' }],
-    101: [{ id: 1010, name: 'Kamrej' }, { id: 1011, name: 'Surat City' }],
-    110: [{ id: 1100, name: 'Mumbai' }],
-    111: [{ id: 1110, name: 'Pune City' }],
-};
-
-const initialRows = [
-    { id: 1, cityName: 'Abrama', talukaName: 'Jalalpore', districtName: 'Navsari', stateName: 'Gujarat', countryName: 'India', talukaId: 1000, districtId: 100, stateId: 10, countryId: 1 },
-    { id: 2, cityName: 'Abrama (Surat)', talukaName: 'Kamrej', districtName: 'Surat', stateName: 'Gujarat', countryName: 'India', talukaId: 1010, districtId: 101, stateId: 10, countryId: 1 },
-];
-// --- End Placeholder Data ---
-
-export default function CityVillageMaster({ onBack }) {
+export default function CityMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
     const [formData, setFormData] = useState({
-        countryId: '',
-        stateId: '',
-        districtId: '',
-        talukaId: '',
-        cityName: '',
-        id: null // To track if editing
+        country_id: '',
+        state_id: '',
+        district_id: '',
+        taluka_id: '',
+        city_name: '',
+        city_id: null
     });
 
     // Data states
+    const [countries, setCountries] = useState([]);
     const [availableStates, setAvailableStates] = useState([]);
     const [availableDistricts, setAvailableDistricts] = useState([]);
     const [availableTalukas, setAvailableTalukas] = useState([]);
-    const [cities, setCities] = useState(initialRows); // Data for the table
+    const [cities, setCities] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
 
-    const handleChange = (e) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: value,
-        }));
+    // Fetch initial data
+    useEffect(() => {
+        fetchCountries();
+        fetchCities();
+    }, []);
 
-        if (name === 'countryId') {
-            setFormData(prev => ({ ...prev, stateId: '', districtId: '', talukaId: '' }));
-            setAvailableStates(states[value] || []);
-            setAvailableDistricts([]);
-            setAvailableTalukas([]);
-        } else if (name === 'stateId') {
-            setFormData(prev => ({ ...prev, districtId: '', talukaId: '' }));
-            setAvailableDistricts(districts[value] || []);
-            setAvailableTalukas([]);
-        } else if (name === 'districtId') {
-            setFormData(prev => ({ ...prev, talukaId: '' }));
-            setAvailableTalukas(talukas[value] || []);
+    // Fetch countries
+    const fetchCountries = async () => {
+        try {
+            const response = await axios.get(`${API_BASE_URL}/country/list`);
+            setCountries(response.data);
+        } catch (err) {
+            console.error('Error fetching countries:', err);
+            setError('Failed to load countries');
         }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.countryId || !formData.stateId || !formData.districtId || !formData.talukaId || !formData.cityName) {
-            alert('Please fill all fields');
+    // Fetch states by country
+    const fetchStatesByCountry = async (countryId) => {
+        if (!countryId) {
+            setAvailableStates([]);
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        const country = countries.find(c => c.id === formData.countryId);
-        const state = availableStates.find(s => s.id === formData.stateId);
-        const district = availableDistricts.find(d => d.id === formData.districtId);
-        const taluka = availableTalukas.find(t => t.id === formData.talukaId);
-
-        if (formData.id) { // Simulate Update
-            setCities(cities.map(c => c.id === formData.id ? {
-                ...c,
-                cityName: formData.cityName,
-                talukaName: taluka?.name || 'N/A',
-                districtName: district?.name || 'N/A',
-                stateName: state?.name || 'N/A',
-                countryName: country?.name || 'N/A',
-                countryId: formData.countryId,
-                stateId: formData.stateId,
-                districtId: formData.districtId,
-                talukaId: formData.talukaId,
-            } : c));
-        } else { // Simulate Add
-            const newCity = {
-                id: cities.length > 0 ? Math.max(...cities.map(c => c.id)) + 1 : 1,
-                cityName: formData.cityName,
-                talukaName: taluka?.name || 'N/A',
-                districtName: district?.name || 'N/A',
-                stateName: state?.name || 'N/A',
-                countryName: country?.name || 'N/A',
-                countryId: formData.countryId,
-                stateId: formData.stateId,
-                districtId: formData.districtId,
-                talukaId: formData.talukaId,
-            };
-            setCities([...cities, newCity]);
+        try {
+            const response = await axios.get(`${API_BASE_URL}/state/list`);
+            const filteredStates = response.data.filter(
+                (state) => state.country_id === countryId
+            );
+            setAvailableStates(filteredStates);
+        } catch (err) {
+            console.error('Error fetching states:', err);
+            setError('Failed to load states');
+            setAvailableStates([]);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
+    // Fetch districts by state
+    const fetchDistrictsByState = async (stateId) => {
+        if (!stateId) {
+            setAvailableDistricts([]);
+            return;
+        }
+
+        try {
+            const response = await axios.get(`${API_BASE_URL}/district/list`);
+            const filteredDistricts = response.data.filter(
+                (district) => district.state_id === stateId
+            );
+            setAvailableDistricts(filteredDistricts);
+        } catch (err) {
+            console.error('Error fetching districts:', err);
+            setError('Failed to load districts');
+            setAvailableDistricts([]);
+        }
+    };
+
+    // Fetch talukas by district
+    const fetchTalukasByDistrict = async (districtId) => {
+        if (!districtId) {
+            setAvailableTalukas([]);
+            return;
+        }
+
+        try {
+            const response = await axios.get(`${API_BASE_URL}/taluka/list`);
+            const filteredTalukas = response.data.filter(
+                (taluka) => taluka.district_id === districtId
+            );
+            setAvailableTalukas(filteredTalukas);
+        } catch (err) {
+            console.error('Error fetching talukas:', err);
+            setError('Failed to load talukas');
+            setAvailableTalukas([]);
+        }
+    };
+
+    // Fetch all cities
+    const fetchCities = async () => {
+        setLoading(true);
+        setError('');
+        try {
+            const response = await axios.get(`${API_BASE_URL}/city/list`);
+            setCities(response.data);
+        } catch (err) {
+            console.error('Error fetching cities:', err);
+            setError('Failed to load cities');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Handle field change
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData((prev) => ({ ...prev, [name]: value }));
+
+        if (name === 'country_id') {
+            setFormData((prev) => ({
+                ...prev,
+                state_id: '',
+                district_id: '',
+                taluka_id: '',
+            }));
+            setAvailableStates([]);
+            setAvailableDistricts([]);
+            setAvailableTalukas([]);
+            fetchStatesByCountry(value);
+        } else if (name === 'state_id') {
+            setFormData((prev) => ({
+                ...prev,
+                district_id: '',
+                taluka_id: '',
+            }));
+            setAvailableDistricts([]);
+            setAvailableTalukas([]);
+            fetchDistrictsByState(value);
+        } else if (name === 'district_id') {
+            setFormData((prev) => ({ ...prev, taluka_id: '' }));
+            setAvailableTalukas([]);
+            fetchTalukasByDistrict(value);
+        }
+    };
+
+    // Save or update city
+    const handleSave = async () => {
+        if (
+            !formData.country_id ||
+            !formData.state_id ||
+            !formData.district_id ||
+            !formData.taluka_id ||
+            !formData.city_name.trim()
+        ) {
+            setError('Please fill all fields');
+            return;
+        }
+
+        setLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            if (formData.city_id) {
+                // Update city
+                await axios.post(`${API_BASE_URL}/city/update/${formData.city_id}`, {
+                    city_name: formData.city_name,
+                    taluka_id: formData.taluka_id,
+                    district_id: formData.district_id,
+                    state_id: formData.state_id,
+                    country_id: formData.country_id,
+                });
+                setSuccess('City updated successfully');
+            } else {
+                // Add new city
+                await axios.post(`${API_BASE_URL}/city/addCity`, {
+                    city_name: formData.city_name,
+                    taluka_id: formData.taluka_id,
+                    district_id: formData.district_id,
+                    state_id: formData.state_id,
+                    country_id: formData.country_id,
+                    created_id: 1,
+                });
+                setSuccess('City added successfully');
+            }
+
+            handleCancel();
+            fetchCities();
+        } catch (err) {
+            console.error('Error saving city:', err);
+            setError(err.response?.data?.message || 'Failed to save city');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Cancel form
     const handleCancel = () => {
         setFormData({
-            countryId: '',
-            stateId: '',
-            districtId: '',
-            talukaId: '',
-            cityName: '',
-            id: null
+            country_id: '',
+            state_id: '',
+            district_id: '',
+            taluka_id: '',
+            city_name: '',
+            city_id: null,
         });
         setAvailableStates([]);
         setAvailableDistricts([]);
         setAvailableTalukas([]);
+        setError('');
+        setSuccess('');
     };
 
-    const handleEdit = (city) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', city);
-        // Pre-load dependent dropdowns before setting form data
-        const statesForCountry = states[city.countryId] || [];
-        const districtsForState = districts[city.stateId] || [];
-        const talukasForDistrict = talukas[city.districtId] || [];
-        
-        setAvailableStates(statesForCountry);
-        setAvailableDistricts(districtsForState);
-        setAvailableTalukas(talukasForDistrict);
+    // Edit city
+    const handleEdit = async (city) => {
+        try {
+            await fetchStatesByCountry(city.country_id);
+            await fetchDistrictsByState(city.state_id);
+            await fetchTalukasByDistrict(city.district_id);
 
-        setFormData({
-            countryId: city.countryId,
-            stateId: city.stateId,
-            districtId: city.districtId,
-            talukaId: city.talukaId,
-            cityName: city.cityName,
-            id: city.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this city?')) {
-            console.log('Simulating Delete:', id);
-            setCities(cities.filter((c) => c.id !== id));
+            const response = await axios.get(`${API_BASE_URL}/city/${city.city_id}`);
+            setFormData({
+                country_id: response.data.country_id,
+                state_id: response.data.state_id,
+                district_id: response.data.district_id,
+                taluka_id: response.data.taluka_id,
+                city_name: response.data.city_name,
+                city_id: response.data.city_id,
+            });
+            setError('');
+            setSuccess('');
+        } catch (err) {
+            console.error('Error loading city details:', err);
+            setError('Failed to load city details');
         }
-        // --- End Placeholder ---
     };
 
-    // Filter data for the table based on search query
-    const filteredCities = cities.filter((city) =>
-        city.cityName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.talukaName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.districtName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.stateName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        city.countryName.toLowerCase().includes(searchQuery.toLowerCase())
+    // Delete city
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this city?')) return;
+
+        setLoading(true);
+        setError('');
+        setSuccess('');
+
+        try {
+            await axios.delete(`${API_BASE_URL}/city/delete/${id}`);
+            setSuccess('City deleted successfully');
+            fetchCities();
+        } catch (err) {
+            console.error('Error deleting city:', err);
+            setError(err.response?.data?.message || 'Failed to delete city');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Filter cities
+    const filteredCities = cities.filter(
+        (city) =>
+            city.city_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            city.taluka_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            city.district_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            city.state_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            city.country_name?.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
     return (
-        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
             {/* Breadcrumbs */}
             <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
-                <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
+                <Link
+                    component="button"
+                    variant="body1"
+                    onClick={onBack}
+                    sx={{
+                        color: 'primary.main',
+                        textDecoration: 'none',
+                        '&:hover': { textDecoration: 'underline' },
+                    }}
+                >
                     Home
                 </Link>
-                <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
+                <Link
+                    component="button"
+                    variant="body1"
+                    onClick={onBack}
+                    sx={{
+                        color: 'primary.main',
+                        textDecoration: 'none',
+                        '&:hover': { textDecoration: 'underline' },
+                    }}
+                >
                     Master
                 </Link>
                 <Typography color="text.primary">City</Typography>
             </Breadcrumbs>
 
-            {/* Page Title */}
             <Typography variant="h5" fontWeight={600} sx={{ mb: 3 }}>
                 City
             </Typography>
 
-            {/* Form Card */}
-            <Card sx={{ mb: 3, boxShadow: 1, overflow: 'visible' }}>
-                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
+            {error && (
+                <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>
+                    {error}
+                </Alert>
+            )}
+            {success && (
+                <Alert severity="success" onClose={() => setSuccess('')} sx={{ mb: 2 }}>
+                    {success}
+                </Alert>
+            )}
+
+            {/* City Form */}
+            <Card sx={{ mb: 3, boxShadow: 1 }}>
+                <CardContent sx={{ p: 3 }}>
                     <Grid container spacing={3} alignItems="center">
-                        {/* Country Dropdown */}
+                        {/* Country */}
                         <Grid item xs={12} md={6}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-                                <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <Typography sx={{ minWidth: 150, fontWeight: 500 }}>
                                     Country
                                 </Typography>
                                 <FormControl fullWidth size="small">
                                     <Select
-                                        name="countryId"
-                                        value={formData.countryId}
+                                        name="country_id"
+                                        value={formData.country_id}
                                         onChange={handleChange}
                                         displayEmpty
+                                        disabled={loading}
                                         sx={{ bgcolor: 'white' }}
                                     >
-                                        <MenuItem value="" disabled><em>Select country</em></MenuItem>
+                                        <MenuItem value="" disabled>
+                                            Select country
+                                        </MenuItem>
                                         {countries.map((country) => (
-                                            <MenuItem key={country.id} value={country.id}>
-                                                {country.name}
+                                            <MenuItem
+                                                key={country.country_id}
+                                                value={country.country_id}
+                                            >
+                                                {country.country_name}
                                             </MenuItem>
                                         ))}
                                     </Select>
@@ -247,24 +383,33 @@ export default function CityVillageMaster({ onBack }) {
                             </Box>
                         </Grid>
 
-                        {/* State Dropdown */}
+                        {/* State */}
                         <Grid item xs={12} md={6}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-                                <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <Typography sx={{ minWidth: 150, fontWeight: 500 }}>
                                     State
                                 </Typography>
-                                <FormControl fullWidth size="small" disabled={!formData.countryId}>
+                                <FormControl
+                                    fullWidth
+                                    size="small"
+                                    disabled={!formData.country_id || loading}
+                                >
                                     <Select
-                                        name="stateId"
-                                        value={formData.stateId}
+                                        name="state_id"
+                                        value={formData.state_id}
                                         onChange={handleChange}
                                         displayEmpty
                                         sx={{ bgcolor: 'white' }}
                                     >
-                                        <MenuItem value="" disabled><em>Select state</em></MenuItem>
+                                        <MenuItem value="" disabled>
+                                            Select state
+                                        </MenuItem>
                                         {availableStates.map((state) => (
-                                            <MenuItem key={state.id} value={state.id}>
-                                                {state.name}
+                                            <MenuItem
+                                                key={state.state_id}
+                                                value={state.state_id}
+                                            >
+                                                {state.state_name}
                                             </MenuItem>
                                         ))}
                                     </Select>
@@ -272,24 +417,33 @@ export default function CityVillageMaster({ onBack }) {
                             </Box>
                         </Grid>
 
-                        {/* District Dropdown */}
+                        {/* District */}
                         <Grid item xs={12} md={6}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-                                <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <Typography sx={{ minWidth: 150, fontWeight: 500 }}>
                                     District
                                 </Typography>
-                                <FormControl fullWidth size="small" disabled={!formData.stateId}>
+                                <FormControl
+                                    fullWidth
+                                    size="small"
+                                    disabled={!formData.state_id || loading}
+                                >
                                     <Select
-                                        name="districtId"
-                                        value={formData.districtId}
+                                        name="district_id"
+                                        value={formData.district_id}
                                         onChange={handleChange}
                                         displayEmpty
                                         sx={{ bgcolor: 'white' }}
                                     >
-                                        <MenuItem value="" disabled><em>Select district</em></MenuItem>
+                                        <MenuItem value="" disabled>
+                                            Select district
+                                        </MenuItem>
                                         {availableDistricts.map((district) => (
-                                            <MenuItem key={district.id} value={district.id}>
-                                                {district.name}
+                                            <MenuItem
+                                                key={district.district_id}
+                                                value={district.district_id}
+                                            >
+                                                {district.district_name}
                                             </MenuItem>
                                         ))}
                                     </Select>
@@ -297,24 +451,33 @@ export default function CityVillageMaster({ onBack }) {
                             </Box>
                         </Grid>
 
-                        {/* Taluka Dropdown */}
+                        {/* Taluka */}
                         <Grid item xs={12} md={6}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-                                <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <Typography sx={{ minWidth: 150, fontWeight: 500 }}>
                                     Taluka
                                 </Typography>
-                                <FormControl fullWidth size="small" disabled={!formData.districtId}>
+                                <FormControl
+                                    fullWidth
+                                    size="small"
+                                    disabled={!formData.district_id || loading}
+                                >
                                     <Select
-                                        name="talukaId"
-                                        value={formData.talukaId}
+                                        name="taluka_id"
+                                        value={formData.taluka_id}
                                         onChange={handleChange}
                                         displayEmpty
                                         sx={{ bgcolor: 'white' }}
                                     >
-                                        <MenuItem value="" disabled><em>Select taluka</em></MenuItem>
+                                        <MenuItem value="" disabled>
+                                            Select taluka
+                                        </MenuItem>
                                         {availableTalukas.map((taluka) => (
-                                            <MenuItem key={taluka.id} value={taluka.id}>
-                                                {taluka.name}
+                                            <MenuItem
+                                                key={taluka.taluka_id}
+                                                value={taluka.taluka_id}
+                                            >
+                                                {taluka.taluka_name}
                                             </MenuItem>
                                         ))}
                                     </Select>
@@ -324,38 +487,52 @@ export default function CityVillageMaster({ onBack }) {
 
                         {/* City Name */}
                         <Grid item xs={12} md={6}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-                                <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                                <Typography sx={{ minWidth: 150, fontWeight: 500 }}>
                                     City
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="cityName"
+                                    name="city_name"
                                     placeholder="City name"
-                                    value={formData.cityName}
+                                    value={formData.city_name}
                                     onChange={handleChange}
                                     size="small"
-                                    sx={{ bgcolor: 'white' }}
+                                    disabled={loading}
                                 />
                             </Box>
                         </Grid>
 
-                        {/* Action Buttons */}
+                        {/* Buttons */}
                         <Grid item xs={12}>
                             <Box sx={{ display: 'flex', gap: 2, mt: 2 }}>
                                 <Button
                                     variant="contained"
-                                    startIcon={<Save />}
+                                    startIcon={
+                                        loading ? <CircularProgress size={20} /> : <Save />
+                                    }
                                     onClick={handleSave}
-                                    sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
+                                    disabled={loading}
+                                    sx={{
+                                        bgcolor: '#7c4dff',
+                                        '&:hover': { bgcolor: '#651fff' },
+                                        textTransform: 'none',
+                                        px: 3,
+                                    }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.city_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
-                                    sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
+                                    disabled={loading}
+                                    sx={{
+                                        bgcolor: '#616161',
+                                        '&:hover': { bgcolor: '#424242' },
+                                        textTransform: 'none',
+                                        px: 3,
+                                    }}
                                 >
                                     Cancel
                                 </Button>
@@ -365,19 +542,26 @@ export default function CityVillageMaster({ onBack }) {
                 </CardContent>
             </Card>
 
-            {/* Table Card */}
+            {/* City Table */}
             <Card sx={{ boxShadow: 1 }}>
-                <CardContent sx={{ p: { xs: 1.5, sm: 2, md: 3 } }}>
-                    {/* Table Controls */}
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>
+                <CardContent sx={{ p: 3 }}>
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            mb: 2,
+                            flexWrap: 'wrap',
+                            gap: 2,
+                        }}
+                    >
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Typography variant="body2">Show</Typography>
                             <Select
                                 size="small"
                                 value={entriesPerPage}
                                 onChange={(e) => setEntriesPerPage(Number(e.target.value))}
-                                sx={{ minWidth: 70 }}
-                                MenuProps={{ disableScrollLock: true }}
+                                sx={{ minWidth: 80 }}
                             >
                                 <MenuItem value={10}>10</MenuItem>
                                 <MenuItem value={25}>25</MenuItem>
@@ -386,11 +570,11 @@ export default function CityVillageMaster({ onBack }) {
                             </Select>
                             <Typography variant="body2">entries</Typography>
                         </Box>
+
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <Typography variant="body2">Search:</Typography>
                             <TextField
                                 size="small"
-                                variant="outlined"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 sx={{ minWidth: 200 }}
@@ -398,67 +582,106 @@ export default function CityVillageMaster({ onBack }) {
                         </Box>
                     </Box>
 
-                    {/* Data Table */}
-                    <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
-                        <Table sx={{ minWidth: 650 }} aria-label="city table">
-                            <TableHead>
-                                <TableRow sx={{ '& th': { fontWeight: 600, bgcolor: '#f5f5ff', borderBottom: '2px solid #e0e0e0', whiteSpace: 'nowrap' } }}>
-                                    <TableCell>City Name</TableCell>
-                                    <TableCell>Taluka Name</TableCell>
-                                    <TableCell>District Name</TableCell>
-                                    <TableCell>State Name</TableCell>
-                                    <TableCell>Country Name</TableCell>
-                                    <TableCell align="center">Edit</TableCell>
-                                    <TableCell align="center">Delete</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {filteredCities
-                                    .slice(0, entriesPerPage) // Basic client-side pagination
-                                    .map((city) => (
-                                        <TableRow key={city.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{city.cityName}</TableCell>
-                                            <TableCell>{city.talukaName}</TableCell>
-                                            <TableCell>{city.districtName}</TableCell>
-                                            <TableCell>{city.stateName}</TableCell>
-                                            <TableCell>{city.countryName}</TableCell>
-                                            <TableCell align="center">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEdit(city)}
-                                                    sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${city.cityName}`}
-                                                >
-                                                    <Edit fontSize="inherit" />
-                                                </IconButton>
-                                            </TableCell>
-                                            <TableCell align="center">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleDelete(city.id)}
-                                                    sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                    aria-label={`Delete ${city.cityName}`}
-                                                >
-                                                    <Delete fontSize="inherit" />
-                                                </IconButton>
+                    {loading && (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+                            <CircularProgress />
+                        </Box>
+                    )}
+
+                    {!loading && (
+                        <TableContainer
+                            component={Paper}
+                            sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}
+                        >
+                            <Table>
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}>
+                                            City Name
+                                        </TableCell>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}>
+                                            Taluka Name
+                                        </TableCell>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}>
+                                            District Name
+                                        </TableCell>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}>
+                                            State Name
+                                        </TableCell>
+                                        <TableCell sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}>
+                                            Country Name
+                                        </TableCell>
+                                        <TableCell
+                                            align="center"
+                                            sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}
+                                        >
+                                            Edit
+                                        </TableCell>
+                                        <TableCell
+                                            align="center"
+                                            sx={{ fontWeight: 600, bgcolor: '#f5f5f5' }}
+                                        >
+                                            Delete
+                                        </TableCell>
+                                    </TableRow>
+                                </TableHead>
+                                <TableBody>
+                                    {filteredCities
+                                        .slice(0, entriesPerPage)
+                                        .map((city) => (
+                                            <TableRow key={city.city_id} hover>
+                                                <TableCell>{city.city_name}</TableCell>
+                                                <TableCell>{city.taluka_name || '-'}</TableCell>
+                                                <TableCell>{city.district_name || '-'}</TableCell>
+                                                <TableCell>{city.state_name || '-'}</TableCell>
+                                                <TableCell>{city.country_name || '-'}</TableCell>
+                                                <TableCell align="center">
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => handleEdit(city)}
+                                                        disabled={loading}
+                                                        sx={{
+                                                            bgcolor: '#FFA726',
+                                                            color: 'white',
+                                                            '&:hover': { bgcolor: '#FB8C00' },
+                                                        }}
+                                                    >
+                                                        <Edit fontSize="small" />
+                                                    </IconButton>
+                                                </TableCell>
+                                                <TableCell align="center">
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => handleDelete(city.city_id)}
+                                                        disabled={loading}
+                                                        sx={{
+                                                            bgcolor: '#EF5350',
+                                                            color: 'white',
+                                                            '&:hover': { bgcolor: '#E53935' },
+                                                        }}
+                                                    >
+                                                        <Delete fontSize="small" />
+                                                    </IconButton>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    {filteredCities.length === 0 && !loading && (
+                                        <TableRow>
+                                            <TableCell colSpan={7} align="center">
+                                                No cities found.
                                             </TableCell>
                                         </TableRow>
-                                    ))}
-                                {filteredCities.length === 0 && (
-                                     <TableRow>
-                                         <TableCell colSpan={7} align="center">No cities found.</TableCell>
-                                     </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </TableContainer>
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </TableContainer>
+                    )}
 
-                    {/* Table Footer Info */}
-                    <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <Typography variant="body2" color="text.secondary">
-                             Showing 1 to {Math.min(entriesPerPage, filteredCities.length)} of {filteredCities.length} entries
-                         </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
+                    <Box sx={{ mt: 2 }}>
+                        <Typography variant="body2" color="text.secondary">
+                            Showing 1 to {Math.min(entriesPerPage, filteredCities.length)} of{' '}
+                            {filteredCities.length} entries
+                        </Typography>
                     </Box>
                 </CardContent>
             </Card>

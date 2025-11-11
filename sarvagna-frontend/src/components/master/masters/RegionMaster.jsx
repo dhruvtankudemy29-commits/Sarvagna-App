@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,8 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,82 +28,130 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 // --- Placeholder Data ---
-const initialRows = [
-    { id: 1, regionName: 'A - Saurastra - Kutchh' },
-    { id: 2, regionName: 'B - Uttar Gujarat' },
-    { id: 3, regionName: 'C - Madhya Gujarat' },
-];
+// Data removed - will fetch from API
 // --- End Placeholder Data ---
 
 export default function RegionMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
+    const [page, setPage] = useState(1);
     const [formData, setFormData] = useState({
-        regionName: '',
-        id: null // To track if editing
+        zone_name: '',
+        zone_id: null
     });
-    const [regions, setRegions] = useState(initialRows); // Data for the table
+    const [zones, setZones] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
-        setFormData(prev => ({
-            ...prev,
-            [e.target.name]: e.target.value,
-        }));
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchZones();
+    }, []);
+
+    const fetchZones = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/zone/list`);
+            setZones(res.data || []);
+        } catch (err) {
+            console.error('Error fetching zones:', err);
+            toast.error('Failed to load zones');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.regionName) {
-            alert('Please enter Region Name');
+    const handleChange = useCallback((e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({
+            ...prev,
+            [name]: value,
+        }));
+    }, []);
+
+    const handleSave = async () => {
+        if (!formData.zone_name.trim()) {
+            toast.warning('Please enter zone name');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        if (formData.id) { // Simulate Update
-            setRegions(regions.map(r => r.id === formData.id ? { ...formData } : r));
-        } else { // Simulate Add
-            const newRegion = {
-                id: regions.length > 0 ? Math.max(...regions.map(r => r.id)) + 1 : 1,
-                regionName: formData.regionName,
-            };
-            setRegions([...regions, newRegion]);
+        setLoading(true);
+        try {
+            if (formData.zone_id) {
+                await axios.post(`${API_BASE_URL}/zone/update/${formData.zone_id}`, {
+                    zone_name: formData.zone_name,
+                    updated_id: userId,
+                });
+                toast.success('Zone updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/zone/addZone`, {
+                    zone_name: formData.zone_name,
+                    created_id: userId,
+                });
+                toast.success('Zone added successfully');
+            }
+            handleCancel();
+            fetchZones();
+        } catch (err) {
+            console.error('Error saving zone:', err);
+            toast.error(err.response?.data?.message || 'Failed to save zone');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
         setFormData({
-            regionName: '',
-            id: null
+            zone_name: '',
+            zone_id: null
         });
     };
 
-    const handleEdit = (region) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', region);
-        setFormData({
-            regionName: region.regionName,
-            id: region.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this region?')) {
-            console.log('Simulating Delete:', id);
-            setRegions(regions.filter((r) => r.id !== id));
+    const handleEdit = async (zone) => {
+        try {
+            const id = zone.zone_id || zone.id;
+            const res = await axios.get(`${API_BASE_URL}/zone/${id}`);
+            const data = res.data;
+            setFormData({
+                zone_id: data.zone_id || data.id,
+                zone_name: data.zone_name || data.regionName || '',
+            });
+        } catch (err) {
+            console.error('Error loading zone details:', err);
+            toast.error('Failed to load zone details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this zone?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/zone/delete/${id}`);
+            toast.success('Zone deleted successfully');
+            fetchZones();
+        } catch (err) {
+            console.error('Error deleting zone:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete zone');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Filter data for the table based on search query
-    const filteredRegions = regions.filter((region) =>
-        region.regionName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredZones = zones.filter((zone) => {
+        const zoneName = (zone.zone_name || zone.regionName || '').toString().toLowerCase();
+        return zoneName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedZones = filteredZones.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     return (
         <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
@@ -130,35 +179,40 @@ export default function RegionMaster({ onBack }) {
                         <Grid item xs={12} md={6}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
                                 <Typography sx={{ minWidth: { xs: '100%', sm: 100 }, fontWeight: 500 }}>
-                                    Region Name
+                                    Zone Name
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="regionName"
-                                    placeholder="Region name"
-                                    value={formData.regionName}
+                                    name="zone_name"
+                                    placeholder="Zone name"
+                                    value={formData.zone_name}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
+                                    disabled={loading}
+                                    autoComplete="off"
+                                    inputProps={{ autoComplete: 'off' }}
                                 />
                             </Box>
                         </Grid>
 
                         {/* Action Buttons */}
-                         <Grid item xs={12} md={6}> {/* Align buttons next to the input on medium+ screens */}
-                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}> {/* Align left, add margin top on small screens */}
+                         <Grid item xs={12} md={6}>
+                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}>
                                 <Button
                                     variant="contained"
                                     startIcon={<Save />}
                                     onClick={handleSave}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.zone_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
                                 >
                                     Cancel
@@ -204,26 +258,31 @@ export default function RegionMaster({ onBack }) {
 
                     {/* Data Table */}
                     <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
-                        <Table sx={{ minWidth: 650 }} aria-label="region table">
+                        <Table sx={{ minWidth: 650 }} aria-label="zone table">
                             <TableHead>
                                 <TableRow sx={{ '& th': { fontWeight: 600, bgcolor: '#f5f5f5', borderBottom: '2px solid #e0e0e0', whiteSpace: 'nowrap' } }}>
-                                    <TableCell>Region Name</TableCell>
+                                    <TableCell>Zone Name</TableCell>
                                     <TableCell align="center">Edit</TableCell>
                                     <TableCell align="center">Delete</TableCell>
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {filteredRegions
-                                    .slice(0, entriesPerPage) // Basic client-side pagination
-                                    .map((region) => (
-                                        <TableRow key={region.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{region.regionName}</TableCell>
+                                {loading ? (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center" sx={{ py: 4 }}>
+                                            <CircularProgress />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : paginatedZones.length > 0 ? (
+                                    paginatedZones.map((zone) => (
+                                        <TableRow key={zone.zone_id || zone.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{zone.zone_name || zone.regionName}</TableCell>
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleEdit(region)}
+                                                    onClick={() => handleEdit(zone)}
                                                     sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${region.regionName}`}
+                                                    aria-label={`Edit ${zone.zone_name || zone.regionName}`}
                                                 >
                                                     <Edit fontSize="inherit" />
                                                 </IconButton>
@@ -231,19 +290,19 @@ export default function RegionMaster({ onBack }) {
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleDelete(region.id)}
+                                                    onClick={() => handleDelete(zone.zone_id || zone.id)}
                                                     sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                     aria-label={`Delete ${region.regionName}`}
+                                                     aria-label={`Delete ${zone.zone_name || zone.regionName}`}
                                                 >
                                                     <Delete fontSize="inherit" />
                                                 </IconButton>
                                             </TableCell>
                                         </TableRow>
-                                    ))}
-                                {filteredRegions.length === 0 && (
-                                     <TableRow>
-                                         <TableCell colSpan={3} align="center">No regions found.</TableCell>
-                                     </TableRow>
+                                    ))
+                                ) : (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center">No zones found.</TableCell>
+                                    </TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -251,13 +310,35 @@ export default function RegionMaster({ onBack }) {
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <Typography variant="body2" color="text.secondary">
-                             Showing 1 to {Math.min(entriesPerPage, filteredRegions.length)} of {filteredRegions.length} entries
-                         </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
+                        <Typography variant="body2" color="text.secondary">
+                            Showing {filteredZones.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredZones.length)} of {filteredZones.length} entries
+                        </Typography>
+                        {/* Pagination Buttons */}
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                                disabled={page === 1}
+                            >
+                                Previous
+                            </Button>
+                            <Typography sx={{ display: 'flex', alignItems: 'center', px: 1 }}>
+                                Page {page}
+                            </Typography>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => prev + 1)}
+                                disabled={page * entriesPerPage >= filteredZones.length}
+                            >
+                                Next
+                            </Button>
+                        </Box>
                     </Box>
                 </CardContent>
             </Card>
+
+            {/* Toast Notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
         </Box>
     );
 }

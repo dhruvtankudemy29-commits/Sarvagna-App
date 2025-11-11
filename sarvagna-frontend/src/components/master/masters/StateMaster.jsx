@@ -2,7 +2,7 @@
 // FILE: src/components/master/masters/StateMaster.jsx
 // ============================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -23,6 +23,9 @@ import {
   Grid,
   Breadcrumbs,
   Link,
+  Alert,
+  CircularProgress,
+  Paper,
 } from '@mui/material';
 import {
   Edit,
@@ -31,27 +34,55 @@ import {
   Cancel,
   NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 export default function StateMaster({ onBack }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [entriesPerPage, setEntriesPerPage] = useState(10);
   const [formData, setFormData] = useState({
-    countryId: '',
-    stateName: '',
+    country_id: '',
+    state_name: '',
+    state_id: null,
   });
+  const [countries, setCountries] = useState([]);
+  const [states, setStates] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
-  // Sample countries for dropdown
-  const countries = [
-    { id: 1, name: 'India' },
-    { id: 2, name: 'United States' },
-    { id: 3, name: 'United Kingdom' },
-  ];
+  // Fetch countries and states on component mount
+  useEffect(() => {
+    fetchCountries();
+    fetchStates();
+  }, []);
 
-  // Sample data
-  const [states, setStates] = useState([
-    { id: 1, stateName: 'Andhra Pradesh', countryName: 'India', countryId: 1 },
-    { id: 2, stateName: 'Arunachal Pradesh', countryName: 'India', countryId: 1 },
-  ]);
+  // Fetch countries for dropdown
+  const fetchCountries = async () => {
+    try {
+      const response = await axios.get(`${API_BASE_URL}/country/list`);
+      setCountries(response.data);
+    } catch (err) {
+      console.error('Error fetching countries:', err);
+      setError('Failed to load countries');
+    }
+  };
+
+  // Fetch states from API
+  const fetchStates = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await axios.get(`${API_BASE_URL}/state/list`);
+      setStates(response.data);
+    } catch (err) {
+      console.error('Error fetching states:', err);
+      setError('Failed to load states');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleChange = (e) => {
     setFormData({
@@ -60,52 +91,106 @@ export default function StateMaster({ onBack }) {
     });
   };
 
-  const handleSave = () => {
-    if (!formData.countryId || !formData.stateName) {
-      alert('Please fill all fields');
+  const handleSave = async () => {
+    // Validation
+    if (!formData.country_id || !formData.state_name.trim()) {
+      setError('Please fill all fields');
       return;
     }
 
-    const country = countries.find(c => c.id === formData.countryId);
-    const newState = {
-      id: states.length + 1,
-      stateName: formData.stateName,
-      countryName: country.name,
-      countryId: formData.countryId,
-    };
+    setLoading(true);
+    setError('');
+    setSuccess('');
 
-    setStates([...states, newState]);
-    handleCancel();
-    console.log('Saving:', formData);
+    try {
+      if (formData.state_id) {
+        // Update existing state
+        await axios.put(
+          `${API_BASE_URL}/state/update/${formData.state_id}`,
+          {
+            state_name: formData.state_name,
+            country_id: formData.country_id,
+          }
+        );
+        setSuccess('State updated successfully');
+      } else {
+        // Add new state
+        await axios.post(`${API_BASE_URL}/state/add`, {
+          state_name: formData.state_name,
+          country_id: formData.country_id,
+          created_id: 1, // Replace with actual logged-in user ID
+        });
+        setSuccess('State added successfully');
+      }
+
+      handleCancel();
+      fetchStates();
+    } catch (err) {
+      console.error('Error saving state:', err);
+      setError(err.response?.data?.message || 'Failed to save state');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCancel = () => {
     setFormData({
-      countryId: '',
-      stateName: '',
+      country_id: '',
+      state_name: '',
+      state_id: null,
     });
+    setError('');
+    setSuccess('');
   };
 
-  const handleEdit = (state) => {
-    setFormData({
-      countryId: state.countryId,
-      stateName: state.stateName,
-    });
-  };
-
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this state?')) {
-      setStates(states.filter((s) => s.id !== id));
+  const handleEdit = async (state) => {
+    try {
+      // Fetch fresh data from server
+      const response = await axios.get(`${API_BASE_URL}/state/${state.state_id}`);
+      setFormData({
+        country_id: response.data.data.country_id,
+        state_name: response.data.data.state_name,
+        state_id: response.data.data.state_id,
+      });
+      setError('');
+      setSuccess('');
+    } catch (err) {
+      console.error('Error loading state:', err);
+      setError('Failed to load state details');
     }
   };
 
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this state?')) {
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      await axios.delete(`${API_BASE_URL}/state/delete/${id}`);
+      setSuccess('State deleted successfully');
+      fetchStates();
+    } catch (err) {
+      console.error('Error deleting state:', err);
+      setError(err.response?.data?.message || 'Failed to delete state');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Filter data for the table based on search query
+  const filteredStates = states.filter((state) =>
+    state.state_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    state.country_name?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   return (
-    <Box>
+    <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
       {/* Breadcrumbs */}
-      <Breadcrumbs
-        separator={<NavigateNext fontSize="small" />}
-        sx={{ mb: 2 }}
-      >
+      <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
         <Link
           component="button"
           variant="body1"
@@ -138,6 +223,18 @@ export default function StateMaster({ onBack }) {
         State
       </Typography>
 
+      {/* Alert Messages */}
+      {error && (
+        <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+      {success && (
+        <Alert severity="success" onClose={() => setSuccess('')} sx={{ mb: 2 }}>
+          {success}
+        </Alert>
+      )}
+
       {/* Form Card */}
       <Card sx={{ mb: 3, boxShadow: 1 }}>
         <CardContent sx={{ p: 3 }}>
@@ -150,18 +247,19 @@ export default function StateMaster({ onBack }) {
                 </Typography>
                 <FormControl fullWidth size="small">
                   <Select
-                    name="countryId"
-                    value={formData.countryId}
+                    name="country_id"
+                    value={formData.country_id}
                     onChange={handleChange}
                     displayEmpty
                     sx={{ bgcolor: 'white' }}
+                    disabled={loading}
                   >
                     <MenuItem value="" disabled>
                       Select country
                     </MenuItem>
                     {countries.map((country) => (
-                      <MenuItem key={country.id} value={country.id}>
-                        {country.name}
+                      <MenuItem key={country.country_id} value={country.country_id}>
+                        {country.country_name}
                       </MenuItem>
                     ))}
                   </Select>
@@ -177,11 +275,12 @@ export default function StateMaster({ onBack }) {
                 </Typography>
                 <TextField
                   fullWidth
-                  name="stateName"
+                  name="state_name"
                   placeholder="State name"
-                  value={formData.stateName}
+                  value={formData.state_name}
                   onChange={handleChange}
                   size="small"
+                  disabled={loading}
                 />
               </Box>
             </Grid>
@@ -191,8 +290,9 @@ export default function StateMaster({ onBack }) {
               <Box sx={{ display: 'flex', gap: 2 }}>
                 <Button
                   variant="contained"
-                  startIcon={<Save />}
+                  startIcon={loading ? <CircularProgress size={20} /> : <Save />}
                   onClick={handleSave}
+                  disabled={loading}
                   sx={{
                     bgcolor: '#7c4dff',
                     '&:hover': { bgcolor: '#651fff' },
@@ -200,12 +300,13 @@ export default function StateMaster({ onBack }) {
                     px: 3,
                   }}
                 >
-                  Save
+                  {formData.state_id ? 'Update' : 'Save'}
                 </Button>
                 <Button
                   variant="contained"
                   startIcon={<Cancel />}
                   onClick={handleCancel}
+                  disabled={loading}
                   sx={{
                     bgcolor: '#616161',
                     '&:hover': { bgcolor: '#424242' },
@@ -262,105 +363,116 @@ export default function StateMaster({ onBack }) {
             </Box>
           </Box>
 
+          {/* Loading State */}
+          {loading && (
+            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
+              <CircularProgress />
+            </Box>
+          )}
+
           {/* Data Table */}
-          <TableContainer>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell
-                    sx={{
-                      fontWeight: 600,
-                      bgcolor: '#f5f5f5',
-                      borderBottom: '2px solid #e0e0e0',
-                    }}
-                  >
-                    State Name
-                  </TableCell>
-                  <TableCell
-                    sx={{
-                      fontWeight: 600,
-                      bgcolor: '#f5f5f5',
-                      borderBottom: '2px solid #e0e0e0',
-                    }}
-                  >
-                    Country Name
-                  </TableCell>
-                  <TableCell
-                    sx={{
-                      fontWeight: 600,
-                      bgcolor: '#f5f5f5',
-                      borderBottom: '2px solid #e0e0e0',
-                      textAlign: 'center',
-                    }}
-                  >
-                    Edit
-                  </TableCell>
-                  <TableCell
-                    sx={{
-                      fontWeight: 600,
-                      bgcolor: '#f5f5f5',
-                      borderBottom: '2px solid #e0e0e0',
-                      textAlign: 'center',
-                    }}
-                  >
-                    Delete
-                  </TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {states
-                  .filter((state) =>
-                    state.stateName
-                      .toLowerCase()
-                      .includes(searchQuery.toLowerCase()) ||
-                    state.countryName
-                      .toLowerCase()
-                      .includes(searchQuery.toLowerCase())
-                  )
-                  .map((state) => (
-                    <TableRow key={state.id} hover>
-                      <TableCell>{state.stateName}</TableCell>
-                      <TableCell>{state.countryName}</TableCell>
-                      <TableCell align="center">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleEdit(state)}
-                          sx={{
-                            bgcolor: '#FFA726',
-                            color: 'white',
-                            '&:hover': { bgcolor: '#FB8C00' },
-                            width: 32,
-                            height: 32,
-                          }}
-                        >
-                          <Edit fontSize="small" />
-                        </IconButton>
-                      </TableCell>
-                      <TableCell align="center">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleDelete(state.id)}
-                          sx={{
-                            bgcolor: '#EF5350',
-                            color: 'white',
-                            '&:hover': { bgcolor: '#E53935' },
-                            width: 32,
-                            height: 32,
-                          }}
-                        >
-                          <Delete fontSize="small" />
-                        </IconButton>
+          {!loading && (
+            <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell
+                      sx={{
+                        fontWeight: 600,
+                        bgcolor: '#f5f5f5',
+                        borderBottom: '2px solid #e0e0e0',
+                      }}
+                    >
+                      State Name
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        fontWeight: 600,
+                        bgcolor: '#f5f5f5',
+                        borderBottom: '2px solid #e0e0e0',
+                      }}
+                    >
+                      Country Name
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        fontWeight: 600,
+                        bgcolor: '#f5f5f5',
+                        borderBottom: '2px solid #e0e0e0',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Edit
+                    </TableCell>
+                    <TableCell
+                      sx={{
+                        fontWeight: 600,
+                        bgcolor: '#f5f5f5',
+                        borderBottom: '2px solid #e0e0e0',
+                        textAlign: 'center',
+                      }}
+                    >
+                      Delete
+                    </TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {filteredStates
+                    .slice(0, entriesPerPage)
+                    .map((state) => (
+                      <TableRow key={state.state_id} hover>
+                        <TableCell>{state.state_name}</TableCell>
+                        <TableCell>{state.country_name || '-'}</TableCell>
+                        <TableCell align="center">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleEdit(state)}
+                            disabled={loading}
+                            sx={{
+                              bgcolor: '#FFA726',
+                              color: 'white',
+                              '&:hover': { bgcolor: '#FB8C00' },
+                              width: 32,
+                              height: 32,
+                            }}
+                          >
+                            <Edit fontSize="small" />
+                          </IconButton>
+                        </TableCell>
+                        <TableCell align="center">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDelete(state.state_id)}
+                            disabled={loading}
+                            sx={{
+                              bgcolor: '#EF5350',
+                              color: 'white',
+                              '&:hover': { bgcolor: '#E53935' },
+                              width: 32,
+                              height: 32,
+                            }}
+                          >
+                            <Delete fontSize="small" />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  {filteredStates.length === 0 && !loading && (
+                    <TableRow>
+                      <TableCell colSpan={4} align="center">
+                        No states found.
                       </TableCell>
                     </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                  )}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
 
           {/* Table Footer Info */}
           <Box sx={{ mt: 2 }}>
             <Typography variant="body2" color="text.secondary">
-              Showing 1 to {states.length} of {states.length} entries
+              Showing 1 to {Math.min(entriesPerPage, filteredStates.length)} of {filteredStates.length} entries
             </Typography>
           </Box>
         </CardContent>

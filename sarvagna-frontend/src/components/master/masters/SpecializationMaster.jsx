@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     Box,
     Typography,
@@ -18,10 +18,11 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
     FormControl,
     InputLabel,
     Pagination,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -30,98 +31,138 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 // --- Placeholder Data ---
-const degrees = [
-    { id: 1, name: 'ITI' },
-    { id: 2, name: 'Fine Arts' },
-    { id: 3, name: 'CA' },
-    { id: 4, name: 'MCom' },
-];
-
-const initialRows = [
-    { id: 1, specializationName: 'A.C. Repair', degreeName: 'ITI', degreeId: 1 },
-    { id: 2, specializationName: 'ABB', degreeName: 'Fine Arts', degreeId: 2 },
-    { id: 3, specializationName: 'Account', degreeName: 'CA', degreeId: 3 },
-    { id: 4, specializationName: 'Account', degreeName: 'MCom', degreeId: 4 },
-];
+// Data removed - will fetch from API
 // --- End Placeholder Data ---
 
 export default function SpecializationMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
-    const [formData, setFormData] = useState({
-        degreeId: '',
-        specializationName: '',
-        id: null // To track if editing
-    });
-    const [specializations, setSpecializations] = useState(initialRows); // Data for the table
     const [page, setPage] = useState(1);
+    const [formData, setFormData] = useState({
+        degree_id: '',
+        specialization: '',
+        specialization_id: null
+    });
+    const [specializations, setSpecializations] = useState([]);
+    const [degrees, setDegrees] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchDegrees();
+        fetchSpecializations();
+    }, []);
+
+    const fetchDegrees = async () => {
+        try {
+            const res = await axios.get(`${API_BASE_URL}/degree/list`);
+            setDegrees(res.data || []);
+        } catch (err) {
+            console.error('Error fetching degrees:', err);
+            toast.error('Failed to load degrees');
+        }
+    };
+
+    const fetchSpecializations = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/specialization/list`);
+            setSpecializations(res.data || []);
+        } catch (err) {
+            console.error('Error fetching specializations:', err);
+            toast.error('Failed to load specializations');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleChange = useCallback((e) => {
         const { name, value } = e.target;
         setFormData(prev => ({
             ...prev,
             [name]: value,
         }));
-    };
+    }, []);
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.degreeId || !formData.specializationName) {
-            alert('Please fill all fields');
+    const handleSave = async () => {
+        if (!formData.degree_id || !formData.specialization.trim()) {
+            toast.warning('Please fill all fields');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        const degree = degrees.find(d => d.id === formData.degreeId);
-
-        if (formData.id) { // Simulate Update
-            setSpecializations(specializations.map(s => s.id === formData.id ? {
-                ...s,
-                specializationName: formData.specializationName,
-                degreeName: degree?.name || 'N/A',
-                degreeId: formData.degreeId,
-            } : s));
-        } else { // Simulate Add
-            const newSpecialization = {
-                id: specializations.length > 0 ? Math.max(...specializations.map(s => s.id)) + 1 : 1,
-                specializationName: formData.specializationName,
-                degreeName: degree?.name || 'N/A',
-                degreeId: formData.degreeId,
-            };
-            setSpecializations([newSpecialization, ...specializations]);
+        setLoading(true);
+        try {
+            if (formData.specialization_id) {
+                await axios.post(`${API_BASE_URL}/specialization/update/${formData.specialization_id}`, {
+                    degree_id: parseInt(formData.degree_id),
+                    specialization: formData.specialization,
+                    updated_id: userId,
+                });
+                toast.success('Specialization updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/specialization/addSpecialization`, {
+                    degree_id: parseInt(formData.degree_id),
+                    specialization: formData.specialization,
+                    created_id: userId,
+                });
+                toast.success('Specialization added successfully');
+            }
+            handleCancel();
+            fetchSpecializations();
+        } catch (err) {
+            console.error('Error saving specialization:', err);
+            toast.error(err.response?.data?.message || 'Failed to save specialization');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
         setFormData({
-            degreeId: '',
-            specializationName: '',
-            id: null
+            degree_id: '',
+            specialization: '',
+            specialization_id: null
         });
     };
 
-    const handleEdit = (specialization) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', specialization);
-        setFormData({
-            degreeId: specialization.degreeId,
-            specializationName: specialization.specializationName,
-            id: specialization.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this specialization?')) {
-            console.log('Simulating Delete:', id);
-            setSpecializations(specializations.filter((s) => s.id !== id));
+    const handleEdit = async (specialization) => {
+        try {
+            const id = specialization.specialization_id || specialization.id;
+            const res = await axios.get(`${API_BASE_URL}/specialization/${id}`);
+            const data = res.data;
+            setFormData({
+                specialization_id: data.specialization_id || data.id,
+                degree_id: data.degree_id || data.degreeId || '',
+                specialization: data.specialization || data.specializationName || '',
+            });
+        } catch (err) {
+            console.error('Error loading specialization details:', err);
+            toast.error('Failed to load specialization details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this specialization?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/specialization/delete/${id}`);
+            toast.success('Specialization deleted successfully');
+            fetchSpecializations();
+        } catch (err) {
+            console.error('Error deleting specialization:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete specialization');
+        } finally {
+            setLoading(false);
+        }
     };
     
     const handlePageChange = (event, newPage) => {
@@ -129,16 +170,14 @@ export default function SpecializationMaster({ onBack }) {
     };
 
     // Filter data for the table based on search query
-    const filteredSpecializations = specializations.filter((specialization) =>
-        specialization.specializationName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        specialization.degreeName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-    
-    // Paginate data
-    const paginatedSpecializations = filteredSpecializations.slice(
-        (page - 1) * entriesPerPage,
-        page * entriesPerPage
-    );
+    const filteredSpecializations = specializations.filter((specialization) => {
+        const specName = (specialization.specialization || specialization.specializationName || '').toString().toLowerCase();
+        const degree = degrees.find(d => d.degree_id === specialization.degree_id || d.id === specialization.degree_id);
+        const degreeName = (degree?.degree || degree?.name || '').toString().toLowerCase();
+        return specName.includes(searchQuery.toLowerCase()) || degreeName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedSpecializations = filteredSpecializations.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     // Reusable Form Row Component
     const FormRow = ({ label, children }) => (
@@ -177,16 +216,21 @@ export default function SpecializationMaster({ onBack }) {
                             <FormRow label="Degree">
                                 <FormControl fullWidth size="small">
                                     <Select
-                                        name="degreeId"
-                                        value={formData.degreeId}
+                                        name="degree_id"
+                                        value={formData.degree_id}
                                         onChange={handleChange}
                                         displayEmpty
                                         sx={{ bgcolor: 'white' }}
+                                        disabled={loading}
+                                        MenuProps={{ 
+                                            disableScrollLock: true,
+                                            autoFocus: false
+                                        }}
                                     >
                                         <MenuItem value="" disabled><em>Select degree</em></MenuItem>
                                         {degrees.map((degree) => (
-                                            <MenuItem key={degree.id} value={degree.id}>
-                                                {degree.name}
+                                            <MenuItem key={degree.degree_id || degree.id} value={degree.degree_id || degree.id}>
+                                                {degree.degree || degree.name}
                                             </MenuItem>
                                         ))}
                                     </Select>
@@ -199,12 +243,15 @@ export default function SpecializationMaster({ onBack }) {
                             <FormRow label="Specialization">
                                 <TextField
                                     fullWidth
-                                    name="specializationName"
+                                    name="specialization"
                                     placeholder="Specialization name"
-                                    value={formData.specializationName}
+                                    value={formData.specialization}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
+                                    disabled={loading}
+                                    autoComplete="off"
+                                    inputProps={{ autoComplete: 'off' }}
                                 />
                             </FormRow>
                         </Grid>
@@ -216,14 +263,16 @@ export default function SpecializationMaster({ onBack }) {
                                     variant="contained"
                                     startIcon={<Save />}
                                     onClick={handleSave}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.specialization_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
                                 >
                                     Cancel
@@ -285,37 +334,46 @@ export default function SpecializationMaster({ onBack }) {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {paginatedSpecializations
-                                    .map((specialization) => (
-                                        <TableRow key={specialization.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{specialization.specializationName}</TableCell>
-                                            <TableCell>{specialization.degreeName}</TableCell>
-                                            <TableCell align="center">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleEdit(specialization)}
-                                                    sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${specialization.specializationName}`}
-                                                >
-                                                    <Edit fontSize="inherit" />
-                                                </IconButton>
-                                            </TableCell>
-                                            <TableCell align="center">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleDelete(specialization.id)}
-                                                    sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                    aria-label={`Delete ${specialization.specializationName}`}
-                                                >
-                                                    <Delete fontSize="inherit" />
-                                                </IconButton>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                {filteredSpecializations.length === 0 && (
-                                     <TableRow>
-                                         <TableCell colSpan={4} align="center">No specializations found.</TableCell>
-                                     </TableRow>
+                                {loading ? (
+                                    <TableRow>
+                                        <TableCell colSpan={4} align="center" sx={{ py: 4 }}>
+                                            <CircularProgress />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : paginatedSpecializations.length > 0 ? (
+                                    paginatedSpecializations.map((specialization) => {
+                                        const degree = degrees.find(d => d.degree_id === specialization.degree_id || d.id === specialization.degree_id);
+                                        return (
+                                            <TableRow key={specialization.specialization_id || specialization.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                                <TableCell component="th" scope="row">{specialization.specialization || specialization.specializationName}</TableCell>
+                                                <TableCell>{degree?.degree || degree?.name || 'N/A'}</TableCell>
+                                                <TableCell align="center">
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => handleEdit(specialization)}
+                                                        sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
+                                                        aria-label={`Edit ${specialization.specialization || specialization.specializationName}`}
+                                                    >
+                                                        <Edit fontSize="inherit" />
+                                                    </IconButton>
+                                                </TableCell>
+                                                <TableCell align="center">
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => handleDelete(specialization.specialization_id || specialization.id)}
+                                                        sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
+                                                        aria-label={`Delete ${specialization.specialization || specialization.specializationName}`}
+                                                    >
+                                                        <Delete fontSize="inherit" />
+                                                    </IconButton>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })
+                                ) : (
+                                    <TableRow>
+                                        <TableCell colSpan={4} align="center">No specializations found.</TableCell>
+                                    </TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -323,20 +381,35 @@ export default function SpecializationMaster({ onBack }) {
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
-                         <Typography variant="body2" color="text.secondary">
-                             Showing {filteredSpecializations.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredSpecializations.length)} of {filteredSpecializations.length} entries
-                         </Typography>
-                         {/* Pagination component is not in the screenshot, but added for consistency */}
-                         {/* <Pagination
-                            count={Math.ceil(filteredSpecializations.length / entriesPerPage)}
-                            page={page}
-                            onChange={handlePageChange}
-                            color="primary"
-                            size="small"
-                        /> */}
+                        <Typography variant="body2" color="text.secondary">
+                            Showing {filteredSpecializations.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredSpecializations.length)} of {filteredSpecializations.length} entries
+                        </Typography>
+                        {/* Pagination Buttons */}
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                                disabled={page === 1}
+                            >
+                                Previous
+                            </Button>
+                            <Typography sx={{ display: 'flex', alignItems: 'center', px: 1 }}>
+                                Page {page}
+                            </Typography>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => prev + 1)}
+                                disabled={page * entriesPerPage >= filteredSpecializations.length}
+                            >
+                                Next
+                            </Button>
+                        </Box>
                     </Box>
                 </CardContent>
             </Card>
+
+            {/* Toast Notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
         </Box>
     );
 }

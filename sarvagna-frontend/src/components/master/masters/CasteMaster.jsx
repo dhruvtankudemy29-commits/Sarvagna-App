@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,8 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,85 +28,123 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
-// --- Placeholder Data ---
-const initialRows = [
-    { id: 1, casteName: 'Aadi Jati(CT)' },
-    { id: 2, casteName: 'Aadivasi Thakur' },
-    { id: 3, casteName: 'Ahir' },
-];
-// --- End Placeholder Data ---
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 export default function CasteMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
-    const [formData, setFormData] = useState({
-        casteName: '',
-        id: null // To track if editing
-    });
-    const [castes, setCastes] = useState(initialRows); // Data for the table
+    const [page, setPage] = useState(1);
+    const [formData, setFormData] = useState({ caste_id: null, caste_name: '' });
+    const [castes, setCastes] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
-        setFormData(prev => ({
-            ...prev,
-            [e.target.name]: e.target.value,
-        }));
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchCastes();
+    }, []);
+
+    const fetchCastes = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/caste/list`);
+            setCastes(res.data || []);
+        } catch (err) {
+            console.error('Error fetching castes:', err);
+            toast.error('Failed to load castes');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.casteName) {
-            alert('Please enter Caste Name');
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSave = async () => {
+        if (!formData.caste_name.trim()) {
+            toast.warning('Please enter caste name');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        if (formData.id) { // Simulate Update
-            setCastes(castes.map(c => c.id === formData.id ? { ...formData } : c));
-        } else { // Simulate Add
-            const newCaste = {
-                id: castes.length > 0 ? Math.max(...castes.map(c => c.id)) + 1 : 1,
-                casteName: formData.casteName,
-            };
-            setCastes([...castes, newCaste]);
+        setLoading(true);
+        try {
+            if (formData.caste_id) {
+                await axios.post(`${API_BASE_URL}/caste/update/${formData.caste_id}`, {
+                    caste_name: formData.caste_name,
+                    updated_id: userId,
+                });
+                toast.success('Caste updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/caste/addCaste`, {
+                    caste_name: formData.caste_name,
+                    created_id: userId,
+                });
+                toast.success('Caste added successfully');
+            }
+            handleCancel();
+            fetchCastes();
+        } catch (err) {
+            console.error('Error saving caste:', err);
+            toast.error(err.response?.data?.message || 'Failed to save caste');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
-        setFormData({
-            casteName: '',
-            id: null
-        });
+        setFormData({ caste_id: null, caste_name: '' });
     };
 
-    const handleEdit = (caste) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', caste);
-        setFormData({
-            casteName: caste.casteName,
-            id: caste.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this caste?')) {
-            console.log('Simulating Delete:', id);
-            setCastes(castes.filter((c) => c.id !== id));
+    const handleEdit = async (caste) => {
+        try {
+            const id = caste.caste_id || caste.id;
+            const res = await axios.get(`${API_BASE_URL}/caste/${id}`);
+            const data = res.data;
+            setFormData({
+                caste_id: data.caste_id || data.id,
+                caste_name: data.caste_name || data.casteName || '',
+            });
+        } catch (err) {
+            console.error('Error loading caste details:', err);
+            toast.error('Failed to load caste details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this caste?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/caste/delete/${id}`);
+            toast.success('Caste deleted successfully');
+            fetchCastes();
+        } catch (err) {
+            console.error('Error deleting caste:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete caste');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Filter data for the table based on search query
-    const filteredCastes = castes.filter((caste) =>
-        caste.casteName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredCastes = castes.filter((caste) => {
+        const casteName = (caste.caste_name || caste.casteName || '').toString().toLowerCase();
+        return casteName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedCastes = filteredCastes.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     return (
-        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+        <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}>
+            {/* Toast container for react-toastify notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
+
             {/* Breadcrumbs */}
             <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
                 <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
@@ -134,9 +173,9 @@ export default function CasteMaster({ onBack }) {
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="casteName"
+                                    name="caste_name"
                                     placeholder="Caste name"
-                                    value={formData.casteName}
+                                    value={formData.caste_name}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
@@ -149,16 +188,18 @@ export default function CasteMaster({ onBack }) {
                             <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}> {/* Align left, add margin top on small screens */}
                                 <Button
                                     variant="contained"
-                                    startIcon={<Save />}
+                                    startIcon={loading ? <CircularProgress size={20} /> : <Save />}
                                     onClick={handleSave}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.caste_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
                                 >
                                     Cancel
@@ -203,6 +244,9 @@ export default function CasteMaster({ onBack }) {
                     </Box>
 
                     {/* Data Table */}
+                    {loading ? (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>
+                    ) : (
                     <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
                         <Table sx={{ minWidth: 650 }} aria-label="caste table">
                             <TableHead>
@@ -213,17 +257,17 @@ export default function CasteMaster({ onBack }) {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {filteredCastes
-                                    .slice(0, entriesPerPage) // Basic client-side pagination
+                                {paginatedCastes
                                     .map((caste) => (
-                                        <TableRow key={caste.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{caste.casteName}</TableCell>
+                                        <TableRow key={caste.caste_id || caste.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{caste.caste_name || caste.casteName}</TableCell>
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
                                                     onClick={() => handleEdit(caste)}
+                                                    disabled={loading}
                                                     sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${caste.casteName}`}
+                                                    aria-label={`Edit ${caste.caste_name || caste.casteName}`}
                                                 >
                                                     <Edit fontSize="inherit" />
                                                 </IconButton>
@@ -231,9 +275,10 @@ export default function CasteMaster({ onBack }) {
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleDelete(caste.id)}
+                                                    onClick={() => handleDelete(caste.caste_id || caste.id)}
+                                                    disabled={loading}
                                                     sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                     aria-label={`Delete ${caste.casteName}`}
+                                                     aria-label={`Delete ${caste.caste_name || caste.casteName}`}
                                                 >
                                                     <Delete fontSize="inherit" />
                                                 </IconButton>
@@ -248,13 +293,13 @@ export default function CasteMaster({ onBack }) {
                             </TableBody>
                         </Table>
                     </TableContainer>
+                    )}
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                          <Typography variant="body2" color="text.secondary">
-                             Showing 1 to {Math.min(entriesPerPage, filteredCastes.length)} of {filteredCastes.length} entries
+                             Showing {(page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredCastes.length)} of {filteredCastes.length} entries
                          </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
                     </Box>
                 </CardContent>
             </Card>

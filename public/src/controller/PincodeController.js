@@ -23,11 +23,17 @@ exports.getPincodesData = async (req, res) => {
 exports.postPincode = async (req, res) => {
   try {
     const { city_id, pincode, created_id } = req.body;
-    const id = await Model.addPincode(city_id, pincode, created_id || 1); // default to 1 if missing
+    
+    // Validate required fields
+    if (!pincode) {
+      return res.status(400).json({ success: false, message: "Pincode is required" });
+    }
+    
+    const id = await Model.addPincode(city_id || null, pincode, created_id || 1);
     res.json({ success: true, message: "Pincode added successfully", id });
   } catch (err) {
-    console.error("Error adding state:", err);
-    res.status(500).json({ success: false, message: "Error adding state" });
+    console.error("Error adding pincode:", err);
+    res.status(500).json({ success: false, message: "Error adding pincode" });
   }
 };
 
@@ -50,15 +56,20 @@ exports.getPincodeById = async (req, res) => {
 exports.updatePincode = async (req, res) => {
   try {
     const { id } = req.params;
-    const updated_id = 1; // whoever is logged in
     const { city_id, pincode } = req.body;
+    
+    // Validate required fields
+    if (!pincode) {
+      return res.status(400).json({ success: false, message: "Pincode is required" });
+    }
 
-    await Model.updatePincode(id, city_id, pincode, updated_id);
+    const updated_id = 1; // whoever is logged in
+    await Model.updatePincode(id, city_id || null, pincode, updated_id);
 
     res.json({ success: true, message: "Pincode updated successfully" });
   } catch (err) {
-    console.error("Error updating state:", err);
-    res.status(500).json({ success: false, message: "Error updating state" });
+    console.error("Error updating pincode:", err);
+    res.status(500).json({ success: false, message: "Error updating pincode" });
   }
 };
 

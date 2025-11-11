@@ -1,4 +1,3 @@
-// controller/DistrictController.js
 const path = require("path");
 const Model = require("../model/DistrictModel");
 const viewsPath = path.join(__dirname, "..", "view");
@@ -8,26 +7,67 @@ exports.getDistrictIndex = (req, res) => {
     res.sendFile(path.join(viewsPath, "Master", "District", "list.html"));
 };
 
-// API - fetch taluka list
+// API - fetch district list
 exports.getDistrictsData = async (req, res) => {
   try {
     const rows = await Model.getAll();
     res.json(rows);
   } catch (err) {
-    console.error("Error fetching taluka list:", err);
-    res.status(500).json({ message: "Error fetching taluka list" });
+    console.error("Error fetching district list:", err);
+    res.status(500).json({ 
+      success: false,
+      message: "Error fetching district list",
+      error: err.message 
+    });
   }
 };
 
-// Add district (modal submit)
+// Add district
 exports.postDistrict = async (req, res) => {
   try {
-    const { country_id, district_name, created_id, state_id } = req.body;
-    const id = await Model.addDistrict(district_name, created_id || 1, country_id, state_id); // default to 1 if missing
-    res.json({ success: true, message: "District added successfully", id });
+    const { country_id, state_id, district_name, created_id } = req.body;
+
+    // Validation
+    if (!district_name || !district_name.trim()) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "District name is required" 
+      });
+    }
+
+    if (!country_id) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Country is required" 
+      });
+    }
+
+    if (!state_id) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "State is required" 
+      });
+    }
+
+    const id = await Model.addDistrict(
+      district_name.trim(),
+      created_id || req.user?.id || 1,
+      country_id,
+      state_id
+    );
+
+    res.json({ 
+      success: true, 
+      message: "District added successfully", 
+      id 
+    });
   } catch (err) {
     console.error("Error adding district:", err);
-    res.status(500).json({ success: false, message: "Error adding district" });
+    res.status(500).json({ 
+      success: false, 
+      message: "Error adding district",
+      error: err.message 
+    });
   }
 };
 
@@ -36,11 +76,22 @@ exports.getDistrictById = async (req, res) => {
   try {
     const { id } = req.params;
     const district = await Model.getById(id);
-    if (!district) return res.status(404).json({ message: "District not found" });
+
+    if (!district) {
+      return res.status(404).json({ 
+        success: false,
+        message: "District not found" 
+      });
+    }
+
     res.json(district);
   } catch (err) {
     console.error("Error fetching district:", err);
-    res.status(500).json({ message: "Error fetching district" });
+    res.status(500).json({ 
+      success: false,
+      message: "Error fetching district",
+      error: err.message 
+    });
   }
 };
 
@@ -48,30 +99,85 @@ exports.getDistrictById = async (req, res) => {
 exports.updateDistrict = async (req, res) => {
   try {
     const { id } = req.params;
-    const updated_id = 1; // whoever is logged in
     const { state_id, district_name, country_id } = req.body;
+    const updated_id = req.user?.id || 1;
 
-    await Model.updateDistrict(id, state_id, district_name, country_id, updated_id);
+    // Validation
+    if (!district_name || !district_name.trim()) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "District name is required" 
+      });
+    }
 
-    res.json({ success: true, message: "District updated successfully" });
+    if (!country_id) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "Country is required" 
+      });
+    }
+
+    if (!state_id) {
+      return res.status(400).json({ 
+        success: false, 
+        message: "State is required" 
+      });
+    }
+
+    const result = await Model.updateDistrict(
+      id,
+      state_id,
+      district_name.trim(),
+      country_id,
+      updated_id
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        message: "District not found or already deleted" 
+      });
+    }
+
+    res.json({ 
+      success: true, 
+      message: "District updated successfully" 
+    });
   } catch (err) {
     console.error("Error updating district:", err);
-    res.status(500).json({ success: false, message: "Error updating district" });
+    res.status(500).json({ 
+      success: false, 
+      message: "Error updating district",
+      error: err.message 
+    });
   }
 };
-
 
 // Delete district
 exports.deleteDistrict = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted_id = 1;
-    await Model.deleteDistrict(id, deleted_id);
-    res.json({ success: true, message: "District deleted successfully" });
+    const deleted_id = req.user?.id || 1;
+
+    const result = await Model.deleteDistrict(id, deleted_id);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ 
+        success: false, 
+        message: "District not found or already deleted" 
+      });
+    }
+
+    res.json({ 
+      success: true, 
+      message: "District deleted successfully" 
+    });
   } catch (err) {
     console.error("Error deleting district:", err);
-    res.status(500).json({ success: false, message: "Error deleting district" });
+    res.status(500).json({ 
+      success: false, 
+      message: "Error deleting district",
+      error: err.message 
+    });
   }
 };
-
-

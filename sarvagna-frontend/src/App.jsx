@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Box } from '@mui/material';
+import { ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
 import AuthLayout from './components/layout/AuthLayout';
@@ -32,11 +34,41 @@ function App() {
 
   // Show Dashboard if authenticated, otherwise show Login
   if (isAuthenticated) {
-    return <Dashboard user={user} onLogout={handleLogout} />;
+    return (
+      <Box>
+        <ToastContainer
+          position="top-right"
+          autoClose={3000}
+          hideProgressBar={false}
+          newestOnTop={true}
+          closeOnClick
+          rtl={false}
+          pauseOnFocusLoss
+          draggable
+          pauseOnHover
+          theme="light"
+        />
+        <Dashboard user={user} onLogout={handleLogout} />
+      </Box>
+    );
   }
 
   return (
     <Box>
+      {/* Toast Notifications */}
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop={true}
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme="light"
+      />
+
       {/* Auth Layout wraps the login screen */}
       <AuthLayout>
         <Login 

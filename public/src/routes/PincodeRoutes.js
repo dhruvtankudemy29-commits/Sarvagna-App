@@ -8,7 +8,7 @@ router.get("/", PincodeController.getPincodeIndex);
 // API endpoints
 router.get("/list", PincodeController.getPincodesData);
 router.get("/:id", PincodeController.getPincodeById);
-router.post("/addPincode", PincodeController.postPincode);
+router.post("/addPinCode", PincodeController.postPincode);
 router.post("/update/:id", PincodeController.updatePincode);
 router.delete("/delete/:id", PincodeController.deletePincode);
 

@@ -55,7 +55,6 @@ exports.getTalimBatchById = async (req, res) => {
 
 exports.postTalimBatch = async (req, res) => {
     try {
-        console.log('Received request body:', req.body);
         const { talim_year, batch, startDate, endDate, isActive } = req.body;
 
         // Basic validation
@@ -89,9 +88,7 @@ exports.postTalimBatch = async (req, res) => {
                 message: "Batch must be either 'First' or 'Second'"
             });
         }
-
-        console.log('Normalized batch data:', batchData);
-
+        
         // Ensure no undefined values
         Object.keys(batchData).forEach(key => {
             if (batchData[key] === undefined) {

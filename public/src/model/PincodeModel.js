@@ -6,7 +6,7 @@ class Pincode {
   static async addPincode(city_id, pincode, created_id) {
     const [result] = await pool.execute(
       `INSERT INTO pincode_master (city_id, pincode, created_id) VALUES (?, ?, ?)`,
-      [city_id, pincode, created_id]
+      [city_id || null, pincode, created_id || 1]
     );
     return result.insertId;
   }

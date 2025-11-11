@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Box,
     Typography,
@@ -19,6 +19,7 @@ import {
     Breadcrumbs,
     Link,
     Paper, // Added for table container styling
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,14 +28,12 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
-// --- Placeholder Data ---
-const initialRows = [
-    { id: 1, employmentName: 'Business' },
-    { id: 2, employmentName: 'Government Job' },
-    { id: 3, employmentName: 'Private Job' },
-];
-// --- End Placeholder Data ---
+// API base for backend employment routes
+const API_BASE = 'http://localhost:5000/api/employment';
 
 export default function EmploymentMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
@@ -43,7 +42,8 @@ export default function EmploymentMaster({ onBack }) {
         employmentName: '',
         id: null // To track if editing
     });
-    const [employments, setEmployments] = useState(initialRows); // Data for the table
+    const [employments, setEmployments] = useState([]); // Data from backend
+    const [loading, setLoading] = useState(false);
 
     const handleChange = (e) => {
         setFormData(prev => ({
@@ -52,25 +52,52 @@ export default function EmploymentMaster({ onBack }) {
         }));
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
+    // Fetch list from backend
+    const fetchEmployments = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE}/list`);
+            // Backend returns employment_name and employment_id
+            const mapped = res.data.map((r) => ({
+                id: r.employment_id,
+                employmentName: r.employment_name,
+                raw: r,
+            }));
+            setEmployments(mapped);
+        } catch (err) {
+            console.error('Error fetching employments', err);
+            toast.error('Failed to load employment list');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchEmployments();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const handleSave = async () => {
         if (!formData.employmentName) {
-            alert('Please enter Employment Name');
+            toast.warn('Please enter Employment Name');
             return;
         }
-        console.log('Simulating Save:', formData);
-
-        if (formData.id) { // Simulate Update
-            setEmployments(employments.map(e => e.id === formData.id ? { ...formData } : e));
-        } else { // Simulate Add
-            const newEmployment = {
-                id: employments.length > 0 ? Math.max(...employments.map(e => e.id)) + 1 : 1,
-                employmentName: formData.employmentName,
-            };
-            setEmployments([...employments, newEmployment]);
-        }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
+        try {
+            if (formData.id) {
+                // Update
+                await axios.post(`${API_BASE}/update/${formData.id}`, { employment_name: formData.employmentName });
+                toast.success('Employment updated');
+            } else {
+                // Create
+                await axios.post(`${API_BASE}/addEmployment`, { employment_name: formData.employmentName });
+                toast.success('Employment added');
+            }
+            await fetchEmployments();
+            handleCancel();
+        } catch (err) {
+            console.error('Save error', err);
+            toast.error('Failed to save employment');
+        } 
     };
 
     const handleCancel = () => {
@@ -81,22 +108,40 @@ export default function EmploymentMaster({ onBack }) {
     };
 
     const handleEdit = (employment) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', employment);
-        setFormData({
-            employmentName: employment.employmentName,
-            id: employment.id
-        });
-        // --- End Placeholder ---
+        // Load latest data from backend for the selected id
+        (async () => {
+            try {
+                setLoading(true);
+                const res = await axios.get(`${API_BASE}/${employment.id}`);
+                const data = res.data;
+                setFormData({
+                    employmentName: data.employment_name,
+                    id: data.employment_id,
+                });
+            } catch (err) {
+                console.error('Error loading employment', err);
+                toast.error('Failed to load employment details');
+            } finally {
+                setLoading(false);
+            }
+        })();
     };
 
     const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this employment type?')) {
-            console.log('Simulating Delete:', id);
-            setEmployments(employments.filter((e) => e.id !== id));
-        }
-        // --- End Placeholder ---
+        if (!window.confirm('Are you sure you want to delete this employment type?')) return;
+        (async () => {
+            try {
+                setLoading(true);
+                await axios.delete(`${API_BASE}/delete/${id}`);
+                toast.success('Employment deleted');
+                await fetchEmployments();
+            } catch (err) {
+                console.error('Delete error', err);
+                toast.error('Failed to delete employment');
+            } finally {
+                setLoading(false);
+            }
+        })();
     };
 
     // Filter data for the table based on search query
@@ -106,6 +151,8 @@ export default function EmploymentMaster({ onBack }) {
 
     return (
         <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
+            {/* Toast container for react-toastify notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
             {/* Breadcrumbs */}
             <Breadcrumbs separator={<NavigateNext fontSize="small" />} sx={{ mb: 2 }}>
                 <Link component="button" variant="body1" onClick={onBack} sx={{ color: 'primary.main', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
@@ -204,7 +251,12 @@ export default function EmploymentMaster({ onBack }) {
 
                     {/* Data Table */}
                     <TableContainer component={Paper} sx={{ boxShadow: 'none', border: '1px solid #e0e0e0' }}>
-                        <Table sx={{ minWidth: 650 }} aria-label="employment table">
+                        {loading ? (
+                            <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+                                <CircularProgress />
+                            </Box>
+                        ) : (
+                            <Table sx={{ minWidth: 650 }} aria-label="employment table">
                             <TableHead>
                                 <TableRow sx={{ '& th': { fontWeight: 600, bgcolor: '#f5f5ff', borderBottom: '2px solid #e0e0e0', whiteSpace: 'nowrap' } }}>
                                     <TableCell>Employment Name</TableCell>
@@ -246,7 +298,8 @@ export default function EmploymentMaster({ onBack }) {
                                      </TableRow>
                                 )}
                             </TableBody>
-                        </Table>
+                            </Table>
+                        )}
                     </TableContainer>
 
                     {/* Table Footer Info */}

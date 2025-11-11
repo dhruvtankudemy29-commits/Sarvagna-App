@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,8 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,91 +28,130 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 // --- Placeholder Data ---
-const initialRows = [
-    { id: 1, talentName: 'Accounts' },
-    { id: 2, talentName: 'Acting' },
-    { id: 3, talentName: 'Android App Developer' },
-    { id: 4, talentName: 'Audio Oparator' },
-    { id: 5, talentName: 'Auto cad' },
-];
+// Data removed - will fetch from API
 // --- End Placeholder Data ---
 
 export default function TalentMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
+    const [page, setPage] = useState(1);
     const [formData, setFormData] = useState({
-        talentName: '',
-        id: null // To track if editing
+        talent_name: '',
+        talent_id: null
     });
-    const [talents, setTalents] = useState(initialRows); // Data for the table
-    const [page, setPage] = useState(1); // For pagination logic if needed
+    const [talents, setTalents] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
-        setFormData(prev => ({
-            ...prev,
-            [e.target.name]: e.target.value,
-        }));
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchTalents();
+    }, []);
+
+    const fetchTalents = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/talent/list`);
+            setTalents(res.data || []);
+        } catch (err) {
+            console.error('Error fetching talents:', err);
+            toast.error('Failed to load talents');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.talentName) {
-            alert('Please enter Talent Name');
+    const handleChange = useCallback((e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({
+            ...prev,
+            [name]: value,
+        }));
+    }, []);
+
+    const handleSave = async () => {
+        if (!formData.talent_name.trim()) {
+            toast.warning('Please enter talent name');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        if (formData.id) { // Simulate Update
-            setTalents(talents.map(t => t.id === formData.id ? { ...formData } : t));
-        } else { // Simulate Add
-            const newTalent = {
-                id: talents.length > 0 ? Math.max(...talents.map(t => t.id)) + 1 : 1,
-                talentName: formData.talentName,
-            };
-            setTalents([...talents, newTalent]);
+        setLoading(true);
+        try {
+            if (formData.talent_id) {
+                await axios.post(`${API_BASE_URL}/talent/update/${formData.talent_id}`, {
+                    talent_name: formData.talent_name,
+                    updated_id: userId,
+                });
+                toast.success('Talent updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/talent/addTalent`, {
+                    talent_name: formData.talent_name,
+                    created_id: userId,
+                });
+                toast.success('Talent added successfully');
+            }
+            handleCancel();
+            fetchTalents();
+        } catch (err) {
+            console.error('Error saving talent:', err);
+            toast.error(err.response?.data?.message || 'Failed to save talent');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
         setFormData({
-            talentName: '',
-            id: null
+            talent_name: '',
+            talent_id: null
         });
     };
 
-    const handleEdit = (talent) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', talent);
-        setFormData({
-            talentName: talent.talentName,
-            id: talent.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this talent?')) {
-            console.log('Simulating Delete:', id);
-            setTalents(talents.filter((t) => t.id !== id));
+    const handleEdit = async (talent) => {
+        try {
+            const id = talent.talent_id || talent.id;
+            const res = await axios.get(`${API_BASE_URL}/talent/${id}`);
+            const data = res.data;
+            setFormData({
+                talent_id: data.talent_id || data.id,
+                talent_name: data.talent_name || data.talentName || '',
+            });
+        } catch (err) {
+            console.error('Error loading talent details:', err);
+            toast.error('Failed to load talent details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this talent?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/talent/delete/${id}`);
+            toast.success('Talent deleted successfully');
+            fetchTalents();
+        } catch (err) {
+            console.error('Error deleting talent:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete talent');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Filter data for the table based on search query
-    const filteredTalents = talents.filter((talent) =>
-        talent.talentName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-    
-    // Paginate data
-    const paginatedTalents = filteredTalents.slice(
-        (page - 1) * entriesPerPage,
-        page * entriesPerPage
-    );
+    const filteredTalents = talents.filter((talent) => {
+        const talentName = (talent.talent_name || talent.talentName || '').toString().toLowerCase();
+        return talentName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedTalents = filteredTalents.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     return (
         <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
@@ -143,31 +183,36 @@ export default function TalentMaster({ onBack }) {
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="talentName"
+                                    name="talent_name"
                                     placeholder="Talent name"
-                                    value={formData.talentName}
+                                    value={formData.talent_name}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
+                                    disabled={loading}
+                                    autoComplete="off"
+                                    inputProps={{ autoComplete: 'off' }}
                                 />
                             </Box>
                         </Grid>
 
                         {/* Action Buttons */}
-                         <Grid item xs={12} md={6}> {/* Align buttons next to the input on medium+ screens */}
-                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}> {/* Align left, add margin top on small screens */}
+                         <Grid item xs={12} md={6}>
+                            <Box sx={{ display: 'flex', gap: 2, justifyContent: { xs: 'flex-start' } , mt: { xs: 2, md: 0 } }}>
                                 <Button
                                     variant="contained"
                                     startIcon={<Save />}
                                     onClick={handleSave}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.talent_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
                                     startIcon={<Cancel />}
                                     onClick={handleCancel}
+                                    disabled={loading}
                                     sx={{ bgcolor: '#616161', '&:hover': { bgcolor: '#424242' }, textTransform: 'none', px: 3 }}
                                 >
                                     Cancel
@@ -228,16 +273,22 @@ export default function TalentMaster({ onBack }) {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {paginatedTalents
-                                    .map((talent) => (
-                                        <TableRow key={talent.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{talent.talentName}</TableCell>
+                                {loading ? (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center" sx={{ py: 4 }}>
+                                            <CircularProgress />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : paginatedTalents.length > 0 ? (
+                                    paginatedTalents.map((talent) => (
+                                        <TableRow key={talent.talent_id || talent.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{talent.talent_name || talent.talentName}</TableCell>
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
                                                     onClick={() => handleEdit(talent)}
                                                     sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${talent.talentName}`}
+                                                    aria-label={`Edit ${talent.talent_name || talent.talentName}`}
                                                 >
                                                     <Edit fontSize="inherit" />
                                                 </IconButton>
@@ -245,19 +296,19 @@ export default function TalentMaster({ onBack }) {
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleDelete(talent.id)}
+                                                    onClick={() => handleDelete(talent.talent_id || talent.id)}
                                                     sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                     aria-label={`Delete ${talent.talentName}`}
+                                                     aria-label={`Delete ${talent.talent_name || talent.talentName}`}
                                                 >
                                                     <Delete fontSize="inherit" />
                                                 </IconButton>
                                             </TableCell>
                                         </TableRow>
-                                    ))}
-                                {filteredTalents.length === 0 && (
-                                     <TableRow>
-                                         <TableCell colSpan={3} align="center">No talents found.</TableCell>
-                                     </TableRow>
+                                    ))
+                                ) : (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center">No talents found.</TableCell>
+                                    </TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -265,13 +316,35 @@ export default function TalentMaster({ onBack }) {
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <Typography variant="body2" color="text.secondary">
-                             Showing {filteredTalents.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredTalents.length)} of {filteredTalents.length} entries
-                         </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
+                        <Typography variant="body2" color="text.secondary">
+                            Showing {filteredTalents.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredTalents.length)} of {filteredTalents.length} entries
+                        </Typography>
+                        {/* Pagination Buttons */}
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                                disabled={page === 1}
+                            >
+                                Previous
+                            </Button>
+                            <Typography sx={{ display: 'flex', alignItems: 'center', px: 1 }}>
+                                Page {page}
+                            </Typography>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => prev + 1)}
+                                disabled={page * entriesPerPage >= filteredTalents.length}
+                            >
+                                Next
+                            </Button>
+                        </Box>
                     </Box>
                 </CardContent>
             </Card>
+
+            {/* Toast Notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
         </Box>
     );
 }

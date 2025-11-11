@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Box,
     Typography,
@@ -18,7 +18,8 @@ import {
     Grid,
     Breadcrumbs,
     Link,
-    Paper, // Added for table container styling
+    Paper,
+    CircularProgress,
 } from '@mui/material';
 import {
     Edit,
@@ -27,82 +28,117 @@ import {
     Cancel,
     NavigateNext,
 } from '@mui/icons-material';
+import axios from 'axios';
+import { toast, ToastContainer } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 
-// --- Placeholder Data ---
-const initialRows = [
-    { id: 1, degreeName: 'ANM Nursing' },
-    { id: 2, degreeName: 'B.Des' },
-    { id: 3, degreeName: 'B.E/B.Tech' },
-];
-// --- End Placeholder Data ---
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 export default function DegreeMaster({ onBack }) {
     const [searchQuery, setSearchQuery] = useState('');
     const [entriesPerPage, setEntriesPerPage] = useState(10);
-    const [formData, setFormData] = useState({
-        degreeName: '',
-        id: null // To track if editing
-    });
-    const [degrees, setDegrees] = useState(initialRows); // Data for the table
+    const [page, setPage] = useState(1);
+    const [formData, setFormData] = useState({ degree_id: null, degree: '' });
+    const [degrees, setDegrees] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [userId, setUserId] = useState(null);
 
-    const handleChange = (e) => {
-        setFormData(prev => ({
-            ...prev,
-            [e.target.name]: e.target.value,
-        }));
+    useEffect(() => {
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        setUserId(user.id || user.user_id || 1);
+        fetchDegrees();
+    }, []);
+
+    const fetchDegrees = async () => {
+        setLoading(true);
+        try {
+            const res = await axios.get(`${API_BASE_URL}/degree/list`);
+            setDegrees(res.data || []);
+        } catch (err) {
+            console.error('Error fetching degrees:', err);
+            toast.error('Failed to load degrees');
+        } finally {
+            setLoading(false);
+        }
     };
 
-    const handleSave = () => {
-        // --- Placeholder Save Logic ---
-        if (!formData.degreeName) {
-            alert('Please enter Degree Name');
+    const handleChange = (e) => {
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleSave = async () => {
+        if (!formData.degree.trim()) {
+            toast.warning('Please enter degree name');
             return;
         }
-        console.log('Simulating Save:', formData);
 
-        if (formData.id) { // Simulate Update
-            setDegrees(degrees.map(d => d.id === formData.id ? { ...formData } : d));
-        } else { // Simulate Add
-            const newDegree = {
-                id: degrees.length > 0 ? Math.max(...degrees.map(d => d.id)) + 1 : 1,
-                degreeName: formData.degreeName,
-            };
-            setDegrees([...degrees, newDegree]);
+        setLoading(true);
+        try {
+            if (formData.degree_id) {
+                await axios.post(`${API_BASE_URL}/degree/update/${formData.degree_id}`, {
+                    degree: formData.degree,
+                    updated_id: userId,
+                });
+                toast.success('Degree updated successfully');
+            } else {
+                await axios.post(`${API_BASE_URL}/degree/addDegree`, {
+                    degree: formData.degree,
+                    created_id: userId,
+                });
+                toast.success('Degree added successfully');
+            }
+            handleCancel();
+            fetchDegrees();
+        } catch (err) {
+            console.error('Error saving degree:', err);
+            toast.error(err.response?.data?.message || 'Failed to save degree');
+        } finally {
+            setLoading(false);
         }
-        handleCancel(); // Clear form
-        // --- End Placeholder ---
     };
 
     const handleCancel = () => {
-        setFormData({
-            degreeName: '',
-            id: null
-        });
+        setFormData({ degree_id: null, degree: '' });
     };
 
-    const handleEdit = (degree) => {
-        // --- Placeholder Edit Logic ---
-        console.log('Simulating Edit - Loading data into form:', degree);
-        setFormData({
-            degreeName: degree.degreeName,
-            id: degree.id
-        });
-        // --- End Placeholder ---
-    };
-
-    const handleDelete = (id) => {
-        // --- Placeholder Delete Logic ---
-        if (window.confirm('Are you sure you want to delete this degree?')) {
-            console.log('Simulating Delete:', id);
-            setDegrees(degrees.filter((d) => d.id !== id));
+    const handleEdit = async (degree) => {
+        try {
+            const id = degree.degree_id || degree.id;
+            const res = await axios.get(`${API_BASE_URL}/degree/${id}`);
+            const data = res.data;
+            setFormData({
+                degree_id: data.degree_id || data.id,
+                degree: data.degree || data.degreeName || '',
+            });
+        } catch (err) {
+            console.error('Error loading degree details:', err);
+            toast.error('Failed to load degree details');
         }
-        // --- End Placeholder ---
+    };
+
+    const handleDelete = async (id) => {
+        if (!window.confirm('Are you sure you want to delete this degree?')) return;
+        setLoading(true);
+        try {
+            await axios.delete(`${API_BASE_URL}/degree/delete/${id}`);
+            toast.success('Degree deleted successfully');
+            fetchDegrees();
+        } catch (err) {
+            console.error('Error deleting degree:', err);
+            toast.error(err.response?.data?.message || 'Failed to delete degree');
+        } finally {
+            setLoading(false);
+        }
     };
 
     // Filter data for the table based on search query
-    const filteredDegrees = degrees.filter((degree) =>
-        degree.degreeName.toLowerCase().includes(searchQuery.toLowerCase())
-    );
+    const filteredDegrees = degrees.filter((degree) => {
+        const degName = (degree.degree || degree.degreeName || '').toString().toLowerCase();
+        return degName.includes(searchQuery.toLowerCase());
+    });
+
+    const paginatedDegrees = filteredDegrees.slice((page - 1) * entriesPerPage, page * entriesPerPage);
 
     return (
         <Box sx={{ p: { xs: 1, sm: 2, md: 3 } }}> {/* Responsive Padding */}
@@ -134,9 +170,9 @@ export default function DegreeMaster({ onBack }) {
                                 </Typography>
                                 <TextField
                                     fullWidth
-                                    name="degreeName"
+                                    name="degree"
                                     placeholder="Degree name"
-                                    value={formData.degreeName}
+                                    value={formData.degree}
                                     onChange={handleChange}
                                     size="small"
                                     sx={{ bgcolor: 'white' }}
@@ -153,7 +189,7 @@ export default function DegreeMaster({ onBack }) {
                                     onClick={handleSave}
                                     sx={{ bgcolor: '#7c4dff', '&:hover': { bgcolor: '#651fff' }, textTransform: 'none', px: 3 }}
                                 >
-                                    {formData.id ? 'Update' : 'Save'}
+                                    {formData.degree_id ? 'Update' : 'Save'}
                                 </Button>
                                 <Button
                                     variant="contained"
@@ -213,17 +249,22 @@ export default function DegreeMaster({ onBack }) {
                                 </TableRow>
                             </TableHead>
                             <TableBody>
-                                {filteredDegrees
-                                    .slice(0, entriesPerPage) // Basic client-side pagination
-                                    .map((degree) => (
-                                        <TableRow key={degree.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
-                                            <TableCell component="th" scope="row">{degree.degreeName}</TableCell>
+                                {loading ? (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center" sx={{ py: 4 }}>
+                                            <CircularProgress />
+                                        </TableCell>
+                                    </TableRow>
+                                ) : paginatedDegrees.length > 0 ? (
+                                    paginatedDegrees.map((degree) => (
+                                        <TableRow key={degree.degree_id || degree.id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
+                                            <TableCell component="th" scope="row">{degree.degree || degree.degreeName}</TableCell>
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
                                                     onClick={() => handleEdit(degree)}
                                                     sx={{ bgcolor: '#FFA726', color: 'white', '&:hover': { bgcolor: '#FB8C00' }, width: 32, height: 32 }}
-                                                    aria-label={`Edit ${degree.degreeName}`}
+                                                    aria-label={`Edit ${degree.degree || degree.degreeName}`}
                                                 >
                                                     <Edit fontSize="inherit" />
                                                 </IconButton>
@@ -231,19 +272,19 @@ export default function DegreeMaster({ onBack }) {
                                             <TableCell align="center">
                                                 <IconButton
                                                     size="small"
-                                                    onClick={() => handleDelete(degree.id)}
+                                                    onClick={() => handleDelete(degree.degree_id || degree.id)}
                                                     sx={{ bgcolor: '#EF5350', color: 'white', '&:hover': { bgcolor: '#E53935' }, width: 32, height: 32 }}
-                                                     aria-label={`Delete ${degree.degreeName}`}
+                                                    aria-label={`Delete ${degree.degree || degree.degreeName}`}
                                                 >
                                                     <Delete fontSize="inherit" />
                                                 </IconButton>
                                             </TableCell>
                                         </TableRow>
-                                    ))}
-                                {filteredDegrees.length === 0 && (
-                                     <TableRow>
-                                         <TableCell colSpan={3} align="center">No degrees found.</TableCell>
-                                     </TableRow>
+                                    ))
+                                ) : (
+                                    <TableRow>
+                                        <TableCell colSpan={3} align="center">No degrees found.</TableCell>
+                                    </TableRow>
                                 )}
                             </TableBody>
                         </Table>
@@ -251,13 +292,35 @@ export default function DegreeMaster({ onBack }) {
 
                     {/* Table Footer Info */}
                     <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                         <Typography variant="body2" color="text.secondary">
-                             Showing 1 to {Math.min(entriesPerPage, filteredDegrees.length)} of {filteredDegrees.length} entries
-                         </Typography>
-                         {/* Consider adding a proper Pagination component here for larger datasets */}
+                        <Typography variant="body2" color="text.secondary">
+                            Showing {filteredDegrees.length === 0 ? 0 : (page - 1) * entriesPerPage + 1} to {Math.min(page * entriesPerPage, filteredDegrees.length)} of {filteredDegrees.length} entries
+                        </Typography>
+                        {/* Pagination Buttons */}
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => Math.max(prev - 1, 1))}
+                                disabled={page === 1}
+                            >
+                                Previous
+                            </Button>
+                            <Typography sx={{ display: 'flex', alignItems: 'center', px: 1 }}>
+                                Page {page}
+                            </Typography>
+                            <Button
+                                size="small"
+                                onClick={() => setPage(prev => prev + 1)}
+                                disabled={page * entriesPerPage >= filteredDegrees.length}
+                            >
+                                Next
+                            </Button>
+                        </Box>
                     </Box>
                 </CardContent>
             </Card>
+
+            {/* Toast Notifications */}
+            <ToastContainer position="top-right" autoClose={3000} hideProgressBar={false} newestOnTop={false} closeOnClick rtl={false} pauseOnFocusLoss draggable pauseOnHover />
         </Box>
     );
 }
